@@ -120,14 +120,14 @@ export const StoriesPage: React.FC<StoriesPageProps> = ({ navigate, initialGenre
               <Sparkles className="w-4 h-4" />
             </div>
           </div>
-          <p className="text-xs sm:text-sm text-slate-400 max-w-xl leading-relaxed">
+          <p className="text-sm text-slate-300 max-w-xl leading-relaxed">
             Dive into a world of emotions, experiences and imagination. Find your next favorite story.
           </p>
         </div>
 
         {/* Search & Sort Controls */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
-          {/* Search Box */}
+          {/* Search Box (16px on mobile to prevent iOS focus zoom) */}
           <div className="relative w-full sm:w-72 lg:w-80">
             <input
               type="text"
@@ -137,18 +137,18 @@ export const StoriesPage: React.FC<StoriesPageProps> = ({ navigate, initialGenre
                 setSearchQuery(e.target.value);
                 setCurrentPage(1);
               }}
-              className="w-full bg-[#0b111e]/90 backdrop-blur-md text-xs text-slate-200 placeholder-slate-500 pl-3.5 pr-9 py-2.5 sm:py-2.5 rounded-xl border border-slate-700/80 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/30 transition-all min-h-[42px]"
+              className="w-full bg-[#0b111e]/90 backdrop-blur-md text-base sm:text-sm text-slate-100 placeholder-slate-400 pl-3.5 pr-10 py-2.5 rounded-xl border border-slate-700/80 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/30 transition-all min-h-[44px]"
             />
             {searchQuery ? (
               <button
                 onClick={() => setSearchQuery('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-amber-400 text-xs p-1"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-amber-400 text-xs min-w-[32px] min-h-[32px] flex items-center justify-center"
                 aria-label="Clear search"
               >
                 ✕
               </button>
             ) : (
-              <Search className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+              <Search className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
             )}
           </div>
 
@@ -157,7 +157,7 @@ export const StoriesPage: React.FC<StoriesPageProps> = ({ navigate, initialGenre
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as any)}
-              className="w-full sm:w-auto appearance-none bg-[#0b111e]/90 backdrop-blur-md text-xs text-slate-200 pl-3.5 pr-8 py-2.5 rounded-xl border border-slate-700/80 focus:border-amber-500 focus:outline-none cursor-pointer min-h-[42px]"
+              className="w-full sm:w-auto appearance-none bg-[#0b111e]/90 backdrop-blur-md text-base sm:text-sm text-slate-100 pl-3.5 pr-9 py-2.5 rounded-xl border border-slate-700/80 focus:border-amber-500 focus:outline-none cursor-pointer min-h-[44px]"
             >
               <option value="newest">Newest First</option>
               <option value="oldest">Oldest First</option>
@@ -165,12 +165,12 @@ export const StoriesPage: React.FC<StoriesPageProps> = ({ navigate, initialGenre
               <option value="most-liked">Most Liked</option>
               <option value="a-z">Title (A - Z)</option>
             </select>
-            <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
+            <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
           </div>
         </div>
       </div>
 
-      {/* Genre Filter Pills */}
+      {/* Genre Filter Tabs */}
       <div className="flex items-center gap-2 overflow-x-auto pb-3 mb-6 sm:mb-8 scrollbar-none -mx-3 px-3 sm:mx-0 sm:px-0">
         {genresList.map((g) => {
           const isActive = selectedGenre === g.name;
@@ -181,10 +181,10 @@ export const StoriesPage: React.FC<StoriesPageProps> = ({ navigate, initialGenre
                 setSelectedGenre(g.name);
                 setCurrentPage(1);
               }}
-              className={`flex items-center gap-1.5 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all duration-200 shrink-0 min-h-[38px] active:scale-[0.97] ${
+              className={`flex items-center gap-1.5 px-3.5 sm:px-4 py-2.5 rounded-xl text-sm sm:text-xs font-semibold whitespace-nowrap transition-all duration-200 shrink-0 min-h-[44px] active:scale-[0.97] ${
                 isActive
                   ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/25'
-                  : 'bg-[#0b111e]/80 hover:bg-[#131c31] text-slate-300 hover:text-white border border-slate-800'
+                  : 'bg-[#0b111e]/80 hover:bg-[#131c31] text-slate-200 hover:text-white border border-slate-800'
               }`}
             >
               {g.icon}
@@ -196,7 +196,7 @@ export const StoriesPage: React.FC<StoriesPageProps> = ({ navigate, initialGenre
 
       {/* Stories Grid */}
       {paginatedStories.length > 0 ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-5">
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-5">
           {paginatedStories.map((story) => (
             <StoryCard
               key={story.id}
@@ -212,7 +212,7 @@ export const StoriesPage: React.FC<StoriesPageProps> = ({ navigate, initialGenre
             <Search className="w-6 h-6 sm:w-7 sm:h-7" />
           </div>
           <h3 className="font-serif-heading text-lg font-bold text-slate-200">No Stories Found</h3>
-          <p className="text-xs text-slate-400 max-w-sm mx-auto mt-1 mb-6">
+          <p className="text-sm text-slate-400 max-w-sm mx-auto mt-1.5 mb-6 leading-relaxed">
             We couldn't find any stories matching your current filter or search query.
           </p>
           <button
@@ -220,7 +220,7 @@ export const StoriesPage: React.FC<StoriesPageProps> = ({ navigate, initialGenre
               setSelectedGenre('All');
               setSearchQuery('');
             }}
-            className="px-5 py-2.5 bg-amber-500 text-slate-950 text-xs font-bold rounded-xl hover:bg-amber-400 transition-colors shadow-md shadow-amber-500/20"
+            className="min-h-[44px] px-5 py-2.5 bg-amber-500 text-slate-950 text-sm font-bold rounded-xl hover:bg-amber-400 transition-colors shadow-md shadow-amber-500/20"
           >
             Clear Filters & Search
           </button>
@@ -233,7 +233,7 @@ export const StoriesPage: React.FC<StoriesPageProps> = ({ navigate, initialGenre
           <button
             disabled={currentPage <= 1}
             onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-            className="w-10 h-10 rounded-xl bg-[#0b111e]/80 border border-slate-800 flex items-center justify-center text-slate-400 hover:text-white disabled:opacity-30 disabled:hover:text-slate-400 transition-colors"
+            className="min-w-[44px] min-h-[44px] rounded-xl bg-[#0b111e]/80 border border-slate-800 flex items-center justify-center text-slate-300 hover:text-white disabled:opacity-30 transition-colors"
             aria-label="Previous page"
           >
             <ChevronLeft className="w-4 h-4" />
@@ -244,7 +244,7 @@ export const StoriesPage: React.FC<StoriesPageProps> = ({ navigate, initialGenre
               <button
                 key={pageNum}
                 onClick={() => setCurrentPage(pageNum)}
-                className={`w-10 h-10 rounded-xl text-xs font-bold transition-all shrink-0 ${
+                className={`min-w-[44px] min-h-[44px] rounded-xl text-sm font-bold tabular-nums transition-all shrink-0 ${
                   currentPage === pageNum
                     ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/25'
                     : 'bg-[#0b111e]/80 border border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800'
@@ -258,7 +258,7 @@ export const StoriesPage: React.FC<StoriesPageProps> = ({ navigate, initialGenre
           <button
             disabled={currentPage >= totalPages}
             onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-            className="w-10 h-10 rounded-xl bg-[#0b111e]/80 border border-slate-800 flex items-center justify-center text-slate-400 hover:text-white disabled:opacity-30 disabled:hover:text-slate-400 transition-colors"
+            className="min-w-[44px] min-h-[44px] rounded-xl bg-[#0b111e]/80 border border-slate-800 flex items-center justify-center text-slate-300 hover:text-white disabled:opacity-30 transition-colors"
             aria-label="Next page"
           >
             <ChevronRight className="w-4 h-4" />

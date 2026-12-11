@@ -634,7 +634,7 @@ export const UploadStoryPage: React.FC<UploadStoryPageProps> = ({ navigate }) =>
                       placeholder="e.g. Echoes of the Ocean"
                       value={title}
                       onChange={(e) => setTitle(e.target.value)}
-                      className="w-full bg-[#070b14] border border-slate-700 rounded-lg px-3.5 py-2.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                      className="w-full bg-[#070b14] border border-slate-700 rounded-lg px-3.5 py-2.5 min-h-[44px] text-base sm:text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500"
                     />
                   </div>
 
@@ -649,7 +649,7 @@ export const UploadStoryPage: React.FC<UploadStoryPageProps> = ({ navigate }) =>
                         placeholder="Your pen name"
                         value={author}
                         onChange={(e) => setAuthor(e.target.value)}
-                        className="w-full bg-[#070b14] border border-slate-700 rounded-lg px-3.5 py-2.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                        className="w-full bg-[#070b14] border border-slate-700 rounded-lg px-3.5 py-2.5 min-h-[44px] text-base sm:text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500"
                       />
                     </div>
 
@@ -660,7 +660,7 @@ export const UploadStoryPage: React.FC<UploadStoryPageProps> = ({ navigate }) =>
                       <select
                         value={language}
                         onChange={(e) => setLanguage(e.target.value)}
-                        className="w-full bg-[#070b14] border border-slate-700 rounded-lg px-3.5 py-2.5 text-xs text-slate-100 focus:outline-none focus:border-amber-500"
+                        className="w-full bg-[#070b14] border border-slate-700 rounded-lg px-3.5 py-2.5 min-h-[44px] text-base sm:text-xs text-slate-100 focus:outline-none focus:border-amber-500"
                       >
                         <option value="English">English</option>
                         <option value="Hindi">Hindi (हिंदी)</option>
@@ -676,7 +676,7 @@ export const UploadStoryPage: React.FC<UploadStoryPageProps> = ({ navigate }) =>
                       <label className="text-xs font-semibold text-slate-300">
                         Short Description / Synopsis *
                       </label>
-                      <span className="text-[10px] text-slate-500">
+                      <span className="text-[11px] text-slate-500 tabular-nums">
                         {description.length}/300 characters
                       </span>
                     </div>
@@ -687,7 +687,7 @@ export const UploadStoryPage: React.FC<UploadStoryPageProps> = ({ navigate }) =>
                       placeholder="Briefly describe what this story is about..."
                       value={description}
                       onChange={(e) => setDescription(e.target.value)}
-                      className="w-full bg-[#070b14] border border-slate-700 rounded-lg p-3 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                      className="w-full bg-[#070b14] border border-slate-700 rounded-lg p-3 text-base sm:text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500 leading-relaxed"
                     />
                   </div>
 
@@ -699,7 +699,7 @@ export const UploadStoryPage: React.FC<UploadStoryPageProps> = ({ navigate }) =>
                       <select
                         value={genre}
                         onChange={(e) => setGenre(e.target.value as StoryGenre)}
-                        className="w-full bg-[#070b14] border border-slate-700 rounded-lg px-3.5 py-2.5 text-xs text-slate-100 focus:outline-none focus:border-amber-500"
+                        className="w-full bg-[#070b14] border border-slate-700 rounded-lg px-3.5 py-2.5 min-h-[44px] text-base sm:text-xs text-slate-100 focus:outline-none focus:border-amber-500"
                       >
                         <option value="Romance">Romance</option>
                         <option value="Drama">Drama</option>
@@ -720,7 +720,7 @@ export const UploadStoryPage: React.FC<UploadStoryPageProps> = ({ navigate }) =>
                       <select
                         value={secondaryGenre}
                         onChange={(e) => setSecondaryGenre(e.target.value as any)}
-                        className="w-full bg-[#070b14] border border-slate-700 rounded-lg px-3.5 py-2.5 text-xs text-slate-100 focus:outline-none focus:border-amber-500"
+                        className="w-full bg-[#070b14] border border-slate-700 rounded-lg px-3.5 py-2.5 min-h-[44px] text-base sm:text-xs text-slate-100 focus:outline-none focus:border-amber-500"
                       >
                         <option value="">None</option>
                         <option value="Romance">Romance</option>
@@ -745,7 +745,7 @@ export const UploadStoryPage: React.FC<UploadStoryPageProps> = ({ navigate }) =>
                       placeholder="e.g. nostalgic, coffee, rain, parting"
                       value={tagInput}
                       onChange={(e) => setTagInput(e.target.value)}
-                      className="w-full bg-[#070b14] border border-slate-700 rounded-lg px-3.5 py-2.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                      className="w-full bg-[#070b14] border border-slate-700 rounded-lg px-3.5 py-2.5 min-h-[44px] text-base sm:text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500"
                     />
                   </div>
 
@@ -778,7 +778,7 @@ export const UploadStoryPage: React.FC<UploadStoryPageProps> = ({ navigate }) =>
                               setSeriesPartNumber(existingStories.length + 1);
                             }
                           }}
-                          className="w-full bg-[#0b111e] border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-amber-500"
+                          className="w-full bg-[#0b111e] border border-slate-700 rounded-lg px-3 py-2.5 min-h-[44px] text-base sm:text-xs text-slate-100 focus:outline-none focus:border-amber-500"
                         >
                           <option value="">Standalone Story (No Series)</option>
                           {series
@@ -803,7 +803,7 @@ export const UploadStoryPage: React.FC<UploadStoryPageProps> = ({ navigate }) =>
                             placeholder="Part #"
                             value={seriesPartNumber}
                             onChange={(e) => setSeriesPartNumber(parseInt(e.target.value) || 1)}
-                            className="w-full bg-[#0b111e] border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-amber-500"
+                            className="w-full bg-[#0b111e] border border-slate-700 rounded-lg px-3 py-2.5 min-h-[44px] text-base sm:text-xs text-slate-100 focus:outline-none focus:border-amber-500"
                             title="Part / Volume Number in Series"
                           />
                         </div>
@@ -1069,13 +1069,13 @@ export const UploadStoryPage: React.FC<UploadStoryPageProps> = ({ navigate }) =>
                             onChange={(e) =>
                               handleUpdateChapter(idx, 'chapterTitle', e.target.value)
                             }
-                            className="bg-[#070b14] border border-slate-700 rounded-md px-3 py-1.5 text-xs text-slate-100 flex-1 font-semibold focus:outline-none focus:border-amber-500"
+                            className="bg-[#070b14] border border-slate-700 rounded-lg px-3 py-2 min-h-[44px] text-base sm:text-xs text-slate-100 flex-1 font-semibold focus:outline-none focus:border-amber-500"
                           />
                           {chapters.length > 1 && (
                             <button
                               type="button"
                               onClick={() => handleRemoveChapter(idx)}
-                              className="p-1.5 text-slate-500 hover:text-rose-400 transition-colors"
+                              className="min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-500 hover:text-rose-400 transition-colors"
                               title="Delete chapter"
                             >
                               <Trash2 className="w-4 h-4" />
@@ -1084,11 +1084,11 @@ export const UploadStoryPage: React.FC<UploadStoryPageProps> = ({ navigate }) =>
                         </div>
 
                         <textarea
-                          rows={4}
+                          rows={5}
                           placeholder="Type or paste the chapter text here..."
                           value={ch.content}
                           onChange={(e) => handleUpdateChapter(idx, 'content', e.target.value)}
-                          className="w-full bg-[#070b14] border border-slate-700 rounded-md p-3 text-xs text-slate-200 font-reading leading-relaxed focus:outline-none focus:border-amber-500"
+                          className="w-full bg-[#070b14] border border-slate-700 rounded-lg p-3 text-base sm:text-sm text-slate-200 font-reading leading-relaxed focus:outline-none focus:border-amber-500"
                         />
                       </div>
                     ))}

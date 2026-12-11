@@ -13,8 +13,10 @@ export const createStoryPdfDocument = (story: Story): jsPDF => {
 
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
-  const margin = 50;
+  const margin = 52;
   const contentWidth = pageWidth - margin * 2;
+  const bottomLimit = pageHeight - 62;
+  const lineHeight = 18.5;
 
   // Title Page Background
   doc.setFillColor(7, 11, 20); // StoryNest dark navy
@@ -23,48 +25,50 @@ export const createStoryPdfDocument = (story: Story): jsPDF => {
   // Decorative border
   doc.setDrawColor(245, 158, 11); // Gold accent
   doc.setLineWidth(1.5);
-  doc.rect(margin - 15, margin - 15, contentWidth + 30, pageHeight - (margin - 15) * 2);
+  doc.rect(margin - 16, margin - 16, contentWidth + 32, pageHeight - (margin - 16) * 2);
 
   // Logo / Header
   doc.setTextColor(245, 158, 11);
-  doc.setFontSize(13);
+  doc.setFontSize(12);
   doc.setFont('times', 'bold');
-  doc.text('STORYNEST  —  STORIES THAT STAY WITH YOU', pageWidth / 2, 120, { align: 'center' });
+  doc.text('STORYNEST  —  STORIES THAT STAY WITH YOU', pageWidth / 2, 116, { align: 'center' });
 
   // Story Title
   doc.setTextColor(255, 255, 255);
   doc.setFontSize(26);
   doc.setFont('times', 'bold');
-  const splitTitle = doc.splitTextToSize(story.title || 'Untitled Story', contentWidth - 20);
-  doc.text(splitTitle, pageWidth / 2, 220, { align: 'center' });
+  const splitTitle = doc.splitTextToSize(story.title || 'Untitled Story', contentWidth - 28);
+  doc.text(splitTitle, pageWidth / 2, 210, { align: 'center' });
+
+  const afterTitleY = 210 + splitTitle.length * 32 + 16;
 
   // Author
   doc.setTextColor(245, 158, 11);
   doc.setFontSize(15);
   doc.setFont('times', 'italic');
-  doc.text(`By ${story.author || 'StoryNest Author'}`, pageWidth / 2, 280, { align: 'center' });
+  doc.text(`By ${story.author || 'StoryNest Author'}`, pageWidth / 2, afterTitleY, { align: 'center' });
 
-  // Genre and Info Pill
+  // Genre and Info Line
   doc.setTextColor(203, 213, 225);
   doc.setFontSize(11);
   doc.setFont('helvetica', 'normal');
-  const genreText = `Genre: ${story.genre || 'Fiction'}${story.secondaryGenre ? ` • ${story.secondaryGenre}` : ''}  |  Language: ${story.language || 'English'}`;
-  doc.text(genreText, pageWidth / 2, 330, { align: 'center' });
+  const genreText = `${story.genre || 'Fiction'}${story.secondaryGenre ? ` · ${story.secondaryGenre}` : ''}  |  ${story.language || 'English'}`;
+  doc.text(genreText, pageWidth / 2, afterTitleY + 42, { align: 'center' });
 
   // Description / Blurb
   if (story.description) {
     doc.setTextColor(148, 163, 184);
-    doc.setFontSize(11);
+    doc.setFontSize(11.5);
     doc.setFont('times', 'italic');
-    const splitDesc = doc.splitTextToSize(`"${story.description}"`, contentWidth - 40);
-    doc.text(splitDesc, pageWidth / 2, 380, { align: 'center' });
+    const splitDesc = doc.splitTextToSize(`"${story.description}"`, contentWidth - 44);
+    doc.text(splitDesc, pageWidth / 2, afterTitleY + 86, { align: 'center', lineHeightFactor: 1.45 });
   }
 
   // Footer on cover
   doc.setTextColor(100, 116, 139);
-  doc.setFontSize(9);
+  doc.setFontSize(9.5);
   doc.setFont('helvetica', 'normal');
-  doc.text('Published on StoryNest • Free Reader Edition', pageWidth / 2, pageHeight - 65, { align: 'center' });
+  doc.text('Published on StoryNest · Reader Edition', pageWidth / 2, pageHeight - 62, { align: 'center' });
 
   // Prepare chapters / content to render
   const chapters = Array.isArray(story.chapters) && story.chapters.length > 0
@@ -87,74 +91,85 @@ export const createStoryPdfDocument = (story: Story): jsPDF => {
 
   let globalPageIndex = 1;
 
-  // Render each chapter
-  chapters.forEach((chapter) => {
-    globalPageIndex++;
-    doc.addPage('a4', 'portrait');
-
-    // Page Background - Warm reading tint
+  const paintPaperPage = (runningHeader?: string) => {
     doc.setFillColor(252, 250, 246);
     doc.rect(0, 0, pageWidth, pageHeight, 'F');
 
-    // Chapter Header
-    doc.setTextColor(180, 83, 9); // Amber 700
-    doc.setFontSize(11);
-    doc.setFont('helvetica', 'bold');
-    doc.text(`CHAPTER ${chapter.chapterNumber || 1}`, pageWidth / 2, 60, { align: 'center' });
+    if (runningHeader) {
+      doc.setTextColor(148, 163, 184);
+      doc.setFontSize(8.5);
+      doc.setFont('helvetica', 'normal');
+      doc.text(runningHeader, pageWidth / 2, 38, { align: 'center' });
+    }
+  };
 
-    doc.setTextColor(15, 23, 42); // Slate 900
-    doc.setFontSize(19);
-    doc.setFont('times', 'bold');
+  const paintFooter = (pageNum: number) => {
+    doc.setTextColor(148, 163, 184);
+    doc.setFontSize(8.5);
+    doc.setFont('helvetica', 'normal');
+    doc.text(`${story.title || 'StoryNest'} · Page ${pageNum}`, pageWidth / 2, pageHeight - 28, { align: 'center' });
+  };
+
+  // Render each chapter with strict line-by-line page breaking
+  chapters.forEach((chapter) => {
+    globalPageIndex++;
+    doc.addPage('a4', 'portrait');
+    paintPaperPage();
+
     const chapterTitleText = chapter.chapterTitle || `Chapter ${chapter.chapterNumber || 1}`;
-    doc.text(chapterTitleText, pageWidth / 2, 88, { align: 'center' });
+    const runningHeader = `${story.title || 'StoryNest'} · ${chapterTitleText}`;
 
-    // Decorative separator line
+    // Chapter Header
+    doc.setTextColor(180, 83, 9);
+    doc.setFontSize(10.5);
+    doc.setFont('helvetica', 'bold');
+    doc.text(`CHAPTER ${chapter.chapterNumber || 1}`, pageWidth / 2, 62, { align: 'center' });
+
+    doc.setTextColor(15, 23, 42);
+    doc.setFontSize(20);
+    doc.setFont('times', 'bold');
+    const wrappedChapTitle = doc.splitTextToSize(chapterTitleText, contentWidth - 20);
+    doc.text(wrappedChapTitle, pageWidth / 2, 90, { align: 'center' });
+
+    const dividerY = 90 + wrappedChapTitle.length * 24 + 4;
     doc.setDrawColor(217, 119, 6);
     doc.setLineWidth(1);
-    doc.line(pageWidth / 2 - 30, 100, pageWidth / 2 + 30, 100);
+    doc.line(pageWidth / 2 - 32, dividerY, pageWidth / 2 + 32, dividerY);
 
-    // Chapter Body Text
-    doc.setTextColor(51, 65, 85);
-    doc.setFontSize(11.5);
-    doc.setFont('times', 'normal');
+    let yPos = dividerY + 32;
 
-    const contentStr = chapter.content || '';
-    const paragraphs = contentStr.split('\n\n');
-    let yPos = 130;
+    const setBodyFont = () => {
+      doc.setTextColor(38, 48, 66);
+      doc.setFontSize(12);
+      doc.setFont('times', 'normal');
+    };
+    setBodyFont();
+
+    const contentStr = (chapter.content || '').replace(/\r\n/g, '\n');
+    const paragraphs = contentStr.split(/\n{2,}/);
 
     paragraphs.forEach((p) => {
       const cleanPara = p.trim();
       if (!cleanPara) return;
-      const splitLines = doc.splitTextToSize(cleanPara, contentWidth);
 
-      // If we exceed page height, add another page
-      if (yPos + splitLines.length * 16 > pageHeight - 70) {
-        globalPageIndex++;
-        doc.addPage('a4', 'portrait');
-        doc.setFillColor(252, 250, 246);
-        doc.rect(0, 0, pageWidth, pageHeight, 'F');
+      const splitLines: string[] = doc.splitTextToSize(cleanPara, contentWidth);
+      splitLines.forEach((line) => {
+        if (yPos > bottomLimit) {
+          paintFooter(globalPageIndex);
+          globalPageIndex++;
+          doc.addPage('a4', 'portrait');
+          paintPaperPage(runningHeader);
+          yPos = 68;
+          setBodyFont();
+        }
+        doc.text(line, margin, yPos);
+        yPos += lineHeight;
+      });
 
-        // Running header
-        doc.setTextColor(148, 163, 184);
-        doc.setFontSize(8.5);
-        doc.setFont('helvetica', 'normal');
-        doc.text(`${story.title} • ${chapterTitleText}`, pageWidth / 2, 40, { align: 'center' });
-
-        yPos = 70;
-        doc.setTextColor(51, 65, 85);
-        doc.setFontSize(11.5);
-        doc.setFont('times', 'normal');
-      }
-
-      doc.text(splitLines, margin, yPos, { lineHeightFactor: 1.5 });
-      yPos += splitLines.length * 16 + 12;
+      yPos += 10;
     });
 
-    // Page number footer
-    doc.setTextColor(148, 163, 184);
-    doc.setFontSize(8.5);
-    doc.setFont('helvetica', 'normal');
-    doc.text(`${story.title || 'StoryNest'} • Page ${globalPageIndex}`, pageWidth / 2, pageHeight - 30, { align: 'center' });
+    paintFooter(globalPageIndex);
   });
 
   return doc;

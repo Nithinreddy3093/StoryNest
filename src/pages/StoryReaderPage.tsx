@@ -33,8 +33,12 @@ import {
   User as UserIcon,
   LogIn,
   Layers,
+  Lock,
+  List,
+  Type,
+  X,
 } from 'lucide-react';
-import { motion } from 'motion/react';
+import { motion, AnimatePresence } from 'motion/react';
 
 interface StoryReaderPageProps {
   storyId: string;
@@ -89,11 +93,44 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
   // Active chapter index
   const [currentChapterIndex, setCurrentChapterIndex] = useState<number>(0);
 
-  // Reading settings
-  const [theme, setTheme] = useState<ReaderTheme>('dark');
-  const [fontSize, setFontSize] = useState<number>(18);
+  // Reading settings (persisted for comfortable return sessions)
+  const [theme, setTheme] = useState<ReaderTheme>(() => {
+    try {
+      const saved = localStorage.getItem('storynest_reader_theme');
+      if (saved === 'dark' || saved === 'sepia' || saved === 'light' || saved === 'midnight') {
+        return saved;
+      }
+    } catch {}
+    return 'dark';
+  });
+  const [fontSize, setFontSize] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem('storynest_reader_font_size'));
+      if (!Number.isNaN(saved) && saved >= 14 && saved <= 26) return saved;
+    } catch {}
+    return 18;
+  });
+  const [lineHeight, setLineHeight] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem('storynest_reader_line_height'));
+      if (saved === 1.65 || saved === 1.85 || saved === 2.05) return saved;
+    } catch {}
+    return 1.85;
+  });
   const [autoScrollActive, setAutoScrollActive] = useState<boolean>(false);
   const [autoScrollSpeed, setAutoScrollSpeed] = useState<number>(1);
+
+  // Mobile bottom sheet state ('chapters' | 'display' | null)
+  const [mobileSheet, setMobileSheet] = useState<'chapters' | 'display' | null>(null);
+
+  // Persist reading settings
+  useEffect(() => {
+    try {
+      localStorage.setItem('storynest_reader_theme', theme);
+      localStorage.setItem('storynest_reader_font_size', String(fontSize));
+      localStorage.setItem('storynest_reader_line_height', String(lineHeight));
+    } catch {}
+  }, [theme, fontSize, lineHeight]);
 
   // Text-To-Speech Narration
   const [isSpeaking, setIsSpeaking] = useState<boolean>(false);
@@ -320,15 +357,17 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
     }
   };
 
-  // Dynamic Reader Themes
+  // Dynamic Reader Themes with full contrast pairing across dark, sepia, light, and OLED
+  const isLightSurface = theme === 'light' || theme === 'sepia';
+
   const getThemeClasses = () => {
     switch (theme) {
       case 'sepia':
-        return 'bg-[#f6ecd9] text-[#2f2214] selection:bg-amber-700/20';
+        return 'bg-[#f4e9d6] text-[#2b1f12] selection:bg-amber-700/20';
       case 'light':
-        return 'bg-[#fcfbf9] text-[#1a1b1e] selection:bg-amber-300/40';
+        return 'bg-[#f8f7f4] text-[#1a1d23] selection:bg-amber-300/40';
       case 'midnight':
-        return 'bg-[#000000] text-[#d6d6d6] selection:bg-amber-500/30';
+        return 'bg-[#000000] text-[#d6dae2] selection:bg-amber-500/30';
       case 'dark':
       default:
         return 'bg-[#070b14] text-slate-100 selection:bg-amber-500/30';
@@ -338,15 +377,61 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
   const getContainerBg = () => {
     switch (theme) {
       case 'sepia':
-        return 'bg-[#eedec5] border-[#d8c3a1] text-[#2f2214]';
+        return 'bg-[#fbf3e4] border-[#dcc7a4] text-[#2b1f12] shadow-sm';
       case 'light':
         return 'bg-white border-slate-200 text-slate-900 shadow-sm';
       case 'midnight':
-        return 'bg-[#0a0a0a] border-zinc-800 text-zinc-200';
+        return 'bg-[#090a0d] border-zinc-800/90 text-zinc-200';
       case 'dark':
       default:
-        return 'bg-[#0b111e] border-slate-800 text-slate-100';
+        return 'bg-[#0b111e] border-slate-800/90 text-slate-100';
     }
+  };
+
+  const getHeaderClasses = () => {
+    switch (theme) {
+      case 'sepia':
+        return 'bg-[#f4e9d6]/95 border-[#dcc7a4] text-[#2b1f12]';
+      case 'light':
+        return 'bg-white/95 border-slate-200 text-slate-900';
+      case 'midnight':
+        return 'bg-black/95 border-zinc-800 text-zinc-100';
+      case 'dark':
+      default:
+        return 'bg-[#070b14]/95 border-slate-800/80 text-slate-100';
+    }
+  };
+
+  const getMutedTextClass = () => {
+    if (theme === 'sepia') return 'text-[#6c553b]';
+    if (theme === 'light') return 'text-slate-600';
+    return 'text-slate-400';
+  };
+
+  const getSubtleButtonClass = () => {
+    if (theme === 'sepia') {
+      return 'bg-[#efe1c8] hover:bg-[#e7d4b3] border-[#d4bb94] text-[#3a2a19]';
+    }
+    if (theme === 'light') {
+      return 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-800';
+    }
+    return 'bg-slate-900 hover:bg-slate-800 border-slate-700/90 text-slate-200';
+  };
+
+  const getDividerBorderClass = () => {
+    if (theme === 'sepia') return 'border-[#dcc7a4]';
+    if (theme === 'light') return 'border-slate-200';
+    return 'border-slate-800/80';
+  };
+
+  const getInputSurfaceClass = () => {
+    if (theme === 'sepia') {
+      return 'bg-[#f4e9d6] border-[#d4bb94] text-[#2b1f12] placeholder-[#7e674b]';
+    }
+    if (theme === 'light') {
+      return 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-500';
+    }
+    return 'bg-black/40 border-slate-700/80 text-slate-100 placeholder-slate-500';
   };
 
   // Loading State
@@ -454,63 +539,78 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
         style={{ width: `${scrollProgress}%` }}
       />
 
-      {/* Reader Navigation Header */}
-      <header className="sticky top-0 z-40 h-14 px-4 sm:px-8 border-b backdrop-blur-md flex items-center justify-between border-slate-800/80 bg-[#070b14]/90">
-        <div className="flex items-center gap-3">
+      {/* Single Slim Reader Navigation Header (52px mobile / 56px desktop) */}
+      <header
+        className={`sticky top-0 z-40 h-[52px] sm:h-14 px-2.5 sm:px-8 border-b backdrop-blur-md flex items-center justify-between gap-2 transition-colors ${getHeaderClasses()}`}
+      >
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
           <button
             onClick={() => navigate('stories')}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 text-xs font-semibold border border-slate-700 transition-colors"
+            className={`min-h-[44px] sm:min-h-[38px] px-3 rounded-xl text-xs font-semibold border transition-colors flex items-center gap-1.5 shrink-0 active:scale-95 ${getSubtleButtonClass()}`}
+            aria-label="Back to Library"
           >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Library</span>
+            <ArrowLeft className="w-4 h-4" />
+            <span className="whitespace-nowrap">Library</span>
           </button>
 
-          <div className="hidden sm:block h-4 w-px bg-slate-800" />
+          <div className={`hidden sm:block h-4 w-px ${isLightSurface ? 'bg-slate-300' : 'bg-slate-800'}`} />
 
-          <span className="hidden sm:block text-xs font-serif italic text-slate-400 truncate max-w-xs">
+          <span className={`text-xs sm:text-sm font-serif-heading italic truncate ${getMutedTextClass()}`}>
             {story.title}
           </span>
         </div>
 
         {/* Action Header Tools */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {/* Open in PDF E-Reader */}
           <button
             onClick={() => setShowPdfModal(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-amber-400 text-xs font-semibold rounded-lg border border-slate-700 transition-colors shadow-sm"
+            className={`hidden sm:flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl border transition-colors shadow-sm ${
+              isLightSurface
+                ? 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 border-amber-500/40'
+                : 'bg-slate-800 hover:bg-slate-700 text-amber-400 border-slate-700'
+            }`}
             title="Open in PDF E-Reader"
           >
             <FileText className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Open in PDF E-Reader</span>
+            <span className="whitespace-nowrap">PDF View</span>
           </button>
 
           {/* Full Screen Dedicated PDF Reader route */}
           <button
             onClick={() => navigate(`pdf-reader:${story.id}`)}
-            className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors"
+            className={`hidden md:flex min-h-[38px] min-w-[38px] items-center justify-center rounded-xl transition-colors ${
+              isLightSurface ? 'text-slate-600 hover:bg-slate-200/70' : 'text-slate-400 hover:text-white hover:bg-slate-800'
+            }`}
             title="Open dedicated full-screen PDF viewer"
+            aria-label="Open full-screen PDF viewer"
           >
             <ExternalLink className="w-4 h-4" />
           </button>
 
-          {/* Share Story Button */}
+          {/* Share Story Button (desktop) */}
           <button
             onClick={() => openShareModal({ story })}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 text-xs font-semibold rounded-lg border border-amber-500/30 transition-colors shadow-sm"
+            className={`hidden sm:flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl border transition-colors ${
+              isLightSurface
+                ? 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-800 border-amber-500/35'
+                : 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border-amber-500/30'
+            }`}
             title="Share this story link"
           >
             <Share2 className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Share</span>
+            <span>Share</span>
           </button>
 
           {/* Bookmark */}
           <button
             onClick={() => toggleBookmark(story.id)}
-            className={`p-2 rounded-lg border transition-all ${
+            className={`min-h-[44px] min-w-[44px] sm:min-h-[38px] sm:min-w-[38px] flex items-center justify-center rounded-xl border transition-all active:scale-95 ${
               bookmarked
                 ? 'bg-amber-500 text-slate-950 border-amber-400'
-                : 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800'
+                : getSubtleButtonClass()
             }`}
+            aria-label={bookmarked ? 'Remove Bookmark' : 'Bookmark Story'}
             title={bookmarked ? 'Remove Bookmark' : 'Bookmark Story'}
           >
             <Bookmark className={`w-4 h-4 ${bookmarked ? 'fill-current' : ''}`} />
@@ -519,21 +619,22 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
           {/* Like */}
           <button
             onClick={() => toggleLike(story.id)}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-all ${
+            className={`min-h-[44px] sm:min-h-[38px] flex items-center gap-1.5 px-3 rounded-xl border text-xs font-semibold transition-all active:scale-95 tabular-nums ${
               liked
-                ? 'bg-rose-500/20 border-rose-500 text-rose-300'
-                : 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800'
+                ? 'bg-rose-500/20 border-rose-500 text-rose-400'
+                : getSubtleButtonClass()
             }`}
+            aria-label="Like this story"
             title="Like this story"
           >
-            <Heart className={`w-3.5 h-3.5 ${liked ? 'fill-current text-rose-400' : ''}`} />
+            <Heart className={`w-4 h-4 ${liked ? 'fill-current text-rose-400' : ''}`} />
             <span>{story.likes}</span>
           </button>
         </div>
       </header>
 
-      {/* Main 3-Column Reading Workspace */}
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8">
+      {/* Main 3-Column Reading Workspace (extra bottom clearance on mobile for thumb bar) */}
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-4 pb-24 sm:py-8 lg:pb-12">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-start">
           {/* ================= LEFT STORY META SIDEBAR (3 cols) ================= */}
           <aside className="order-2 lg:order-1 lg:col-span-3 space-y-5 lg:sticky lg:top-20">
@@ -695,57 +796,61 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
 
           {/* ================= CENTER READING VIEWPORT (6 cols) ================= */}
           <main ref={readerContentRef} className="order-1 lg:order-2 lg:col-span-6 space-y-6 sm:space-y-8">
-            <div className={`p-5 sm:p-10 rounded-2xl border shadow-2xl ${getContainerBg()}`}>
+            <div className={`px-4 py-6 sm:p-10 rounded-2xl border shadow-2xl ${getContainerBg()}`}>
               {currentChapter ? (
                 <>
                   {/* Chapter Header */}
-                  <div className="text-center pb-6 border-b border-amber-500/20">
-                    <div className="inline-flex items-center gap-2 text-amber-400 font-semibold text-xs uppercase tracking-[0.25em] mb-2">
-                      <span>CHAPTER {currentChapter.chapterNumber}</span>
+                  <div className="text-center pb-6 border-b border-amber-500/25">
+                    <div className="inline-flex items-center gap-2 text-amber-500 font-semibold text-xs uppercase tracking-[0.22em] mb-2">
+                      <span>Chapter {currentChapter.chapterNumber}</span>
                     </div>
-                    <h1 className="font-serif-heading text-2xl sm:text-3xl lg:text-4xl font-bold leading-tight mt-1">
+                    <h1 className="font-serif-heading text-2xl sm:text-3xl lg:text-4xl font-bold leading-snug mt-1 text-balance">
                       {currentChapter.chapterTitle}
                     </h1>
-                    <div className="flex items-center justify-center gap-2 mt-4 text-amber-400/70 text-xs">
-                      <span>◆</span>
-                      <span className="text-[11px] font-mono">{currentChapter.readTime || '4 min read'}</span>
-                      <span>◆</span>
+                    <div className={`flex items-center justify-center gap-2 mt-3 text-xs ${getMutedTextClass()}`}>
+                      <span>{story.author}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono tabular-nums">{currentChapter.readTime || '4 min read'}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono tabular-nums">
+                        {currentChapterIndex + 1} / {chapters.length}
+                      </span>
                     </div>
                   </div>
 
                   {/* Notice for scanned or image-based PDF */}
                   {story.hasSelectableText === false && (
-                    <div className="my-6 p-4 rounded-xl bg-amber-950/30 border border-amber-500/30 flex items-start gap-3">
-                      <BookOpen className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
-                      <div className="space-y-1">
-                        <p className="text-xs font-bold text-amber-200">Scanned / Image-Based PDF Document</p>
-                        <p className="text-xs text-slate-300 leading-relaxed">
-                          This document does not contain selectable digital text. Use the PDF E-Reader to view all original pages with zoom and pagination.
+                    <div className="my-6 p-4 rounded-xl bg-amber-500/10 border border-amber-500/35 flex items-start gap-3">
+                      <BookOpen className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
+                      <div className="space-y-1.5">
+                        <p className="text-sm font-bold">Scanned / Image-Based PDF Document</p>
+                        <p className={`text-sm leading-relaxed ${getMutedTextClass()}`}>
+                          This document does not contain selectable digital text. Open the continuous PDF Reader to view every original page with zoom and Night/Sepia paper tints.
                         </p>
                         <button
                           onClick={() => setShowPdfModal(true)}
-                          className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-500 text-slate-950 font-bold text-xs rounded-lg hover:bg-amber-400 transition-colors"
+                          className="mt-2 min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 bg-amber-500 text-slate-950 font-bold text-sm rounded-xl hover:bg-amber-400 transition-colors"
                         >
-                          <FileText className="w-3.5 h-3.5" />
-                          <span>Launch PDF E-Reader Now</span>
+                          <FileText className="w-4 h-4" />
+                          <span>Open PDF Reader</span>
                         </button>
                       </div>
                     </div>
                   )}
 
-                  {/* Story Body Content */}
+                  {/* Story Body Content — Left-aligned on mobile for zero whitespace rivers, book-measure prose */}
                   <div
-                    style={{ fontSize: `${fontSize}px` }}
-                    className="pt-8 leading-[1.85] space-y-6 font-reading text-justify"
+                    style={{ fontSize: `${fontSize}px`, lineHeight }}
+                    className="pt-7 sm:pt-8 space-y-5 sm:space-y-6 font-reading text-left sm:text-justify max-w-prose mx-auto break-words"
                   >
                     {currentChapter.content ? (
                       currentChapter.content.split('\n\n').map((para, pIndex) => (
-                        <p key={pIndex} className="indent-4 sm:indent-8">
+                        <p key={pIndex} className="sm:indent-7">
                           {para}
                         </p>
                       ))
                     ) : (
-                      <p className="italic text-slate-400 text-center py-10">
+                      <p className={`italic text-center py-10 ${getMutedTextClass()}`}>
                         No text content in this section.
                       </p>
                     )}
@@ -753,21 +858,21 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
 
                   {/* Chapter End Marker */}
                   <div className="text-center pt-10 pb-4">
-                    <div className="inline-flex items-center gap-2 text-amber-500/60 text-xs">
-                      <span>❖</span>
-                      <span className="font-serif italic">End of Chapter {currentChapter.chapterNumber}</span>
-                      <span>❖</span>
+                    <div className="inline-flex items-center gap-2 text-amber-500/80 text-xs">
+                      <span aria-hidden="true">❖</span>
+                      <span className="font-serif-heading italic">End of Chapter {currentChapter.chapterNumber}</span>
+                      <span aria-hidden="true">❖</span>
                     </div>
                   </div>
 
                   {/* Next in Series Promotion when at the end of the book */}
                   {currentChapterIndex === chapters.length - 1 && nextStoryInSeries && (
-                    <div className="p-4 rounded-xl bg-gradient-to-r from-amber-500/20 via-amber-500/10 to-transparent border border-amber-500/40 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-left">
+                    <div className="p-4 rounded-xl bg-amber-500/12 border border-amber-500/35 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-left mb-4">
                       <div className="space-y-0.5">
-                        <span className="text-[10px] uppercase font-black tracking-widest text-amber-400 flex items-center gap-1">
-                          <Layers className="w-3 h-3" /> Next Volume in {seriesInfo?.title}
+                        <span className="text-xs font-semibold text-amber-500 flex items-center gap-1.5">
+                          <Layers className="w-3.5 h-3.5" /> Next in {seriesInfo?.title}
                         </span>
-                        <h4 className="font-serif-heading text-sm font-bold text-slate-100">
+                        <h4 className="font-serif-heading text-base font-bold">
                           Part {nextStoryInSeries.seriesPart}: {nextStoryInSeries.title}
                         </h4>
                       </div>
@@ -776,29 +881,30 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
                           navigate(`read:${nextStoryInSeries.id}`);
                           window.scrollTo({ top: 0, behavior: 'smooth' });
                         }}
-                        className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition-all shadow-md shrink-0"
+                        className="w-full sm:w-auto min-h-[44px] px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm flex items-center justify-center gap-1.5 transition-all shadow-md shrink-0"
                       >
-                        <span>Start Reading Part {nextStoryInSeries.seriesPart}</span>
-                        <ChevronRight className="w-3.5 h-3.5" />
+                        <span>Read Part {nextStoryInSeries.seriesPart}</span>
+                        <ChevronRight className="w-4 h-4" />
                       </button>
                     </div>
                   )}
 
                   {/* Chapter Pagination Navigation */}
-                  <div className="flex items-center justify-between pt-6 border-t border-slate-800/80 gap-3">
+                  <div className={`flex items-center justify-between pt-6 border-t gap-2 sm:gap-3 ${getDividerBorderClass()}`}>
                     <button
                       disabled={currentChapterIndex === 0}
                       onClick={() => {
                         setCurrentChapterIndex((prev) => Math.max(0, prev - 1));
                         window.scrollTo({ top: 0, behavior: 'smooth' });
                       }}
-                      className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-30 text-xs font-semibold transition-colors text-slate-300"
+                      className={`min-h-[44px] flex items-center gap-1.5 px-3.5 sm:px-4 py-2.5 rounded-xl border disabled:opacity-35 text-xs sm:text-sm font-semibold transition-colors active:scale-95 ${getSubtleButtonClass()}`}
                     >
                       <ChevronLeft className="w-4 h-4" />
-                      <span>Previous Chapter</span>
+                      <span className="sm:hidden">Prev</span>
+                      <span className="hidden sm:inline">Previous Chapter</span>
                     </button>
 
-                    <span className="text-xs text-slate-400 font-mono">
+                    <span className={`text-xs font-mono tabular-nums ${getMutedTextClass()}`}>
                       {currentChapterIndex + 1} / {chapters.length}
                     </span>
 
@@ -810,87 +916,84 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
                         );
                         window.scrollTo({ top: 0, behavior: 'smooth' });
                       }}
-                      className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 disabled:opacity-30 text-xs font-bold transition-colors shadow-md"
+                      className="min-h-[44px] flex items-center gap-1.5 px-3.5 sm:px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 disabled:opacity-35 text-xs sm:text-sm font-bold transition-colors shadow-md active:scale-95"
                     >
-                      <span>Next Chapter</span>
+                      <span className="sm:hidden">Next</span>
+                      <span className="hidden sm:inline">Next Chapter</span>
                       <ChevronRight className="w-4 h-4" />
                     </button>
                   </div>
                 </>
               ) : (
-                <div className="py-12 text-center text-slate-400">
+                <div className={`py-12 text-center ${getMutedTextClass()}`}>
                   <p className="text-sm">No chapters available for this story.</p>
                 </div>
               )}
             </div>
 
             {/* Reader Reflections & Notes */}
-            <div id="comments-section" className={`p-5 sm:p-7 rounded-2xl border shadow-xl scroll-mt-24 ${getContainerBg()}`}>
-              <div className="flex items-center justify-between gap-3 mb-4 pb-3 border-b border-white/5">
+            <div id="comments-section" className={`p-4 sm:p-7 rounded-2xl border shadow-xl scroll-mt-20 ${getContainerBg()}`}>
+              <div className={`flex items-center justify-between gap-3 mb-4 pb-3 border-b ${getDividerBorderClass()}`}>
                 <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center">
-                    <MessageSquare className="w-4 h-4 text-amber-400" />
+                  <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/25 flex items-center justify-center shrink-0">
+                    <MessageSquare className="w-4 h-4 text-amber-500" />
                   </div>
                   <div>
-                    <h3 className="font-serif-heading text-base font-bold text-slate-100 flex items-center gap-2">
-                      Reader Reflections
-                      <span className="text-xs px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 font-sans font-semibold border border-amber-500/30">
-                        {storyReflections.length}
+                    <h3 className="font-serif-heading text-base sm:text-lg font-bold flex items-center gap-2">
+                      <span>Reader Reflections</span>
+                      <span className={`text-xs font-sans font-semibold tabular-nums ${getMutedTextClass()}`}>
+                        · {storyReflections.length}
                       </span>
                     </h3>
-                    <p className="text-[11px] text-slate-400">Share your thoughts, feelings, and impressions with the author</p>
+                    <p className={`text-xs ${getMutedTextClass()}`}>Share your thoughts and impressions with the author</p>
                   </div>
-                </div>
-
-                <div className="hidden sm:flex items-center gap-1.5 text-[11px] text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1 rounded-full">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                  <span>Live Reflections</span>
                 </div>
               </div>
 
               {/* Reflection Composer */}
-              <form onSubmit={handlePostReflection} className="mb-6 space-y-3 bg-black/25 p-4 rounded-xl border border-white/5">
+              <form
+                onSubmit={handlePostReflection}
+                className={`mb-6 space-y-3 p-3.5 sm:p-4 rounded-xl border ${
+                  isLightSurface ? 'bg-black/[0.03] border-black/10' : 'bg-black/25 border-white/5'
+                }`}
+              >
                 <div className="flex items-center justify-between gap-2 text-xs">
                   {currentUser ? (
-                    <div className="flex items-center gap-2 text-slate-300">
+                    <div className="flex items-center gap-2">
                       <div className="w-6 h-6 rounded-full bg-amber-500/20 border border-amber-500/30 flex items-center justify-center overflow-hidden">
                         {currentUser.avatar ? (
                           <img src={currentUser.avatar} alt={currentUser.name} className="w-full h-full object-cover" />
                         ) : (
-                          <span className="text-[10px] font-bold text-amber-400">{currentUser.name.charAt(0)}</span>
+                          <span className="text-[10px] font-bold text-amber-500">{currentUser.name.charAt(0)}</span>
                         )}
                       </div>
-                      <span className="font-medium text-slate-200">{currentUser.name}</span>
+                      <span className="font-semibold">{currentUser.name}</span>
                       {currentUser.role === 'admin' && (
-                        <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 uppercase tracking-wider font-bold">
-                          Admin
-                        </span>
+                        <span className="text-[10px] text-amber-500 font-semibold">· Admin</span>
                       )}
                       {currentUser.role === 'author' && (
-                        <span className="text-[9px] px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/30 uppercase tracking-wider font-bold">
-                          Author
-                        </span>
+                        <span className="text-[10px] text-amber-500 font-semibold">· Author</span>
                       )}
                     </div>
                   ) : (
-                    <div className="flex items-center justify-between w-full gap-2">
-                      <div className="flex items-center gap-2">
-                        <UserIcon className="w-4 h-4 text-slate-400" />
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between w-full gap-2">
+                      <div className="flex items-center gap-2 flex-1">
+                        <UserIcon className={`w-4 h-4 shrink-0 ${getMutedTextClass()}`} />
                         <input
                           type="text"
-                          placeholder="Your Name (or post as Anonymous)"
+                          placeholder="Your Name (or Anonymous)"
                           value={guestNameInput}
                           onChange={(e) => setGuestNameInput(e.target.value)}
-                          className="bg-black/40 border border-slate-700/80 rounded-md px-2.5 py-1 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                          className={`w-full sm:w-56 border rounded-lg px-3 py-2 text-base sm:text-xs focus:outline-none focus:border-amber-500 ${getInputSurfaceClass()}`}
                         />
                       </div>
                       <button
                         type="button"
                         onClick={() => setShowAuthModal(true)}
-                        className="text-[11px] text-amber-400 hover:text-amber-300 flex items-center gap-1 transition-colors"
+                        className="text-xs text-amber-500 hover:text-amber-400 font-medium flex items-center gap-1 transition-colors self-start sm:self-auto"
                       >
-                        <LogIn className="w-3 h-3" />
-                        <span>Sign in for verified badge</span>
+                        <LogIn className="w-3.5 h-3.5" />
+                        <span>Sign in</span>
                       </button>
                     </div>
                   )}
@@ -900,51 +1003,51 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
                   <textarea
                     rows={3}
                     maxLength={1500}
-                    placeholder="What emotion or thought did this story stir within you? Leave a thoughtful reflection..."
+                    placeholder="Share a thoughtful reflection on this chapter..."
                     value={commentInput}
                     onChange={(e) => setCommentInput(e.target.value)}
-                    className="w-full bg-black/40 border border-slate-700/80 rounded-lg p-3 text-xs focus:outline-none focus:border-amber-500 text-slate-200 placeholder-slate-500 resize-none leading-relaxed"
+                    className={`w-full border rounded-xl p-3 text-base sm:text-sm focus:outline-none focus:border-amber-500 resize-none leading-relaxed ${getInputSurfaceClass()}`}
                   />
-                  <div className="absolute bottom-2.5 right-3 text-[10px] text-slate-500">
+                  <div className={`absolute bottom-2.5 right-3 text-[11px] font-mono tabular-nums ${getMutedTextClass()}`}>
                     {commentInput.length} / 1500
                   </div>
                 </div>
 
                 {/* Quick thought starters */}
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  <div className="hidden sm:flex items-center gap-1.5 text-[11px] text-slate-400">
-                    <Sparkles className="w-3 h-3 text-amber-400" />
+                  <div className={`hidden sm:flex items-center gap-1.5 text-xs ${getMutedTextClass()}`}>
+                    <Sparkles className="w-3.5 h-3.5 text-amber-500" />
                     <span>Quick:</span>
                     <button
                       type="button"
-                      onClick={() => setCommentInput((prev) => (prev ? prev + ' ✨ Deeply evocative prose!' : '✨ Deeply evocative prose!'))}
-                      className="px-2 py-0.5 rounded bg-white/5 hover:bg-white/10 text-slate-300 text-[10px] transition-colors border border-white/5"
+                      onClick={() => setCommentInput((prev) => (prev ? prev + ' Deeply evocative prose!' : 'Deeply evocative prose!'))}
+                      className={`px-2.5 py-1 rounded-lg text-xs border transition-colors ${getSubtleButtonClass()}`}
                     >
-                      Evocative prose ✨
+                      Evocative prose
                     </button>
                     <button
                       type="button"
-                      onClick={() => setCommentInput((prev) => (prev ? prev + ' 🌿 Beautiful world-building.' : '🌿 Beautiful world-building.'))}
-                      className="px-2 py-0.5 rounded bg-white/5 hover:bg-white/10 text-slate-300 text-[10px] transition-colors border border-white/5"
+                      onClick={() => setCommentInput((prev) => (prev ? prev + ' Beautiful world-building.' : 'Beautiful world-building.'))}
+                      className={`px-2.5 py-1 rounded-lg text-xs border transition-colors ${getSubtleButtonClass()}`}
                     >
-                      World-building 🌿
+                      World-building
                     </button>
                   </div>
 
                   <button
                     type="submit"
                     disabled={!commentInput.trim() || isSubmittingReflection}
-                    className="ml-auto px-4 py-2 rounded-lg bg-amber-500 text-slate-950 font-bold text-xs hover:bg-amber-400 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center gap-1.5 shadow-sm active:scale-95"
+                    className="ml-auto min-h-[44px] px-4 py-2 rounded-xl bg-amber-500 text-slate-950 font-bold text-sm hover:bg-amber-400 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center gap-1.5 shadow-sm active:scale-95"
                   >
                     {isSubmittingReflection ? (
                       <>
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <Loader2 className="w-4 h-4 animate-spin" />
                         <span>Posting...</span>
                       </>
                     ) : (
                       <>
                         <span>Post Reflection</span>
-                        <Send className="w-3 h-3" />
+                        <Send className="w-3.5 h-3.5" />
                       </>
                     )}
                   </button>
@@ -953,16 +1056,20 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
 
               {/* Reflections Stream */}
               {reflectionsLoading ? (
-                <div className="py-8 text-center text-slate-400 text-xs flex items-center justify-center gap-2">
-                  <Loader2 className="w-4 h-4 animate-spin text-amber-400" />
+                <div className={`py-8 text-center text-sm flex items-center justify-center gap-2 ${getMutedTextClass()}`}>
+                  <Loader2 className="w-4 h-4 animate-spin text-amber-500" />
                   <span>Loading reflections...</span>
                 </div>
               ) : storyReflections.length === 0 ? (
-                <div className="text-center py-8 px-4 rounded-xl bg-black/15 border border-dashed border-slate-800">
-                  <BookOpen className="w-7 h-7 text-amber-400/50 mx-auto mb-2" />
-                  <p className="text-xs text-slate-300 font-medium mb-1">No reflections shared yet</p>
-                  <p className="text-[11px] text-slate-500 max-w-sm mx-auto">
-                    Be the very first reader to kindle the conversation. Share your feelings, reflections, or favorite passages.
+                <div
+                  className={`text-center py-8 px-4 rounded-xl border border-dashed ${
+                    isLightSurface ? 'bg-black/[0.02] border-black/15' : 'bg-black/15 border-slate-800'
+                  }`}
+                >
+                  <BookOpen className="w-7 h-7 text-amber-500/60 mx-auto mb-2" />
+                  <p className="text-sm font-medium mb-1">No reflections shared yet</p>
+                  <p className={`text-xs max-w-sm mx-auto leading-relaxed ${getMutedTextClass()}`}>
+                    Be the very first reader to share your feelings, reflections, or favorite passages.
                   </p>
                 </div>
               ) : (
@@ -980,38 +1087,38 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
                         key={r.id}
                         initial={{ opacity: 0, y: 6 }}
                         animate={{ opacity: 1, y: 0 }}
-                        className="p-4 rounded-xl bg-black/25 border border-slate-800/80 hover:border-slate-700/80 transition-all text-xs"
+                        className={`p-4 rounded-xl border transition-all text-sm ${
+                          isLightSurface
+                            ? 'bg-black/[0.025] border-black/10'
+                            : 'bg-black/25 border-slate-800/80 hover:border-slate-700/80'
+                        }`}
                       >
                         <div className="flex justify-between items-start gap-2 mb-2">
-                          <div className="flex items-center gap-2.5">
-                            <div className="w-7 h-7 rounded-full bg-gradient-to-tr from-amber-500/20 to-purple-500/20 border border-white/10 flex items-center justify-center overflow-hidden shrink-0">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-8 h-8 rounded-full bg-amber-500/15 border border-amber-500/25 flex items-center justify-center overflow-hidden shrink-0">
                               {r.userAvatar ? (
                                 <img src={r.userAvatar} alt={r.userName} className="w-full h-full object-cover" />
                               ) : (
-                                <span className="font-bold text-amber-400 text-[11px]">
+                                <span className="font-bold text-amber-500 text-xs">
                                   {r.userName.charAt(0).toUpperCase()}
                                 </span>
                               )}
                             </div>
-                            <div>
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                <span className="font-semibold text-slate-200">{r.userName}</span>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 flex-wrap text-xs">
+                                <span className="font-semibold">{r.userName}</span>
                                 {r.userUsername && (
-                                  <span className="text-[10px] text-slate-500">@{r.userUsername}</span>
+                                  <span className={getMutedTextClass()}>@{r.userUsername}</span>
                                 )}
                                 {r.userRole === 'admin' && (
-                                  <span className="text-[9px] px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 font-bold border border-amber-500/30">
-                                    Admin
-                                  </span>
+                                  <span className="text-amber-500 font-semibold">· Admin</span>
                                 )}
                                 {(r.userRole === 'author' || r.userId === story?.authorId) && (
-                                  <span className="text-[9px] px-1.5 py-0.2 rounded bg-purple-500/20 text-purple-300 font-bold border border-purple-500/30">
-                                    Author ✍️
-                                  </span>
+                                  <span className="text-amber-500 font-semibold">· Author</span>
                                 )}
                               </div>
-                              <div className="flex items-center gap-1 text-[10px] text-slate-500 mt-0.5">
-                                <Clock className="w-2.5 h-2.5" />
+                              <div className={`flex items-center gap-1 text-[11px] mt-0.5 ${getMutedTextClass()}`}>
+                                <Clock className="w-3 h-3" />
                                 <span>{formatReflectionTime(r.createdAt)}</span>
                               </div>
                             </div>
@@ -1023,32 +1130,33 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
                               onClick={() => handleDeleteReflection(r.id)}
                               disabled={deletingReflectionId === r.id}
                               title="Delete reflection"
-                              className="text-slate-500 hover:text-red-400 p-1 rounded hover:bg-red-500/10 transition-colors"
+                              aria-label="Delete reflection"
+                              className={`min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg hover:text-red-400 hover:bg-red-500/10 transition-colors ${getMutedTextClass()}`}
                             >
                               {deletingReflectionId === r.id ? (
-                                <Loader2 className="w-3 h-3 animate-spin text-red-400" />
+                                <Loader2 className="w-3.5 h-3.5 animate-spin text-red-400" />
                               ) : (
-                                <Trash2 className="w-3.5 h-3.5" />
+                                <Trash2 className="w-4 h-4" />
                               )}
                             </button>
                           )}
                         </div>
 
-                        <p className="text-slate-300 leading-relaxed whitespace-pre-line pl-9 pr-1">
+                        <p className="leading-relaxed whitespace-pre-line pl-0 sm:pl-10 pr-1 text-sm">
                           {r.content}
                         </p>
 
-                        <div className="flex items-center justify-between pt-2.5 mt-2.5 border-t border-white/5 pl-9">
+                        <div className={`flex items-center justify-between pt-2.5 mt-3 border-t pl-0 sm:pl-10 ${getDividerBorderClass()}`}>
                           <button
                             type="button"
                             onClick={() => handleToggleLikeReflection(r.id)}
-                            className={`flex items-center gap-1 text-[11px] px-2 py-1 rounded-md transition-colors ${
+                            className={`min-h-[36px] flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg transition-colors tabular-nums ${
                               isLikedByMe
-                                ? 'text-red-400 bg-red-500/10 border border-red-500/20'
-                                : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'
+                                ? 'text-rose-400 bg-rose-500/10 border border-rose-500/25'
+                                : `${getMutedTextClass()} hover:opacity-100`
                             }`}
                           >
-                            <Heart className={`w-3.5 h-3.5 ${isLikedByMe ? 'fill-red-400 text-red-400' : ''}`} />
+                            <Heart className={`w-3.5 h-3.5 ${isLikedByMe ? 'fill-rose-400 text-rose-400' : ''}`} />
                             <span>{r.likes || 0}</span>
                           </button>
 
@@ -1058,9 +1166,9 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
                               navigator.clipboard.writeText(`"${r.content}" — ${r.userName} on StoryNest`);
                               addToast('Reflection quote copied!', 'info');
                             }}
-                            className="text-[10px] text-slate-500 hover:text-slate-300 transition-colors flex items-center gap-1"
+                            className={`min-h-[36px] px-2 text-xs transition-colors flex items-center gap-1.5 ${getMutedTextClass()}`}
                           >
-                            <Copy className="w-2.5 h-2.5" />
+                            <Copy className="w-3 h-3" />
                             <span>Copy quote</span>
                           </button>
                         </div>
@@ -1106,42 +1214,66 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
 
               {/* Font Size Adjuster */}
               <div className="space-y-2 mb-5">
-                <div className="flex justify-between items-center text-xs font-semibold text-slate-400">
+                <div className={`flex justify-between items-center text-xs font-semibold ${getMutedTextClass()}`}>
                   <span>Font Size</span>
-                  <span className="font-mono text-amber-400">{fontSize}px</span>
+                  <span className="font-mono tabular-nums text-amber-500">{fontSize}px</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() => setFontSize((s) => Math.max(14, s - 2))}
-                    className="flex-1 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200"
+                    className={`flex-1 min-h-[40px] rounded-xl border text-xs font-bold ${getSubtleButtonClass()}`}
                   >
                     A-
                   </button>
                   <button
                     onClick={() => setFontSize(18)}
-                    className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs text-slate-200"
+                    className={`px-3 min-h-[40px] rounded-xl border text-xs ${getSubtleButtonClass()}`}
                   >
                     Default
                   </button>
                   <button
                     onClick={() => setFontSize((s) => Math.min(26, s + 2))}
-                    className="flex-1 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200"
+                    className={`flex-1 min-h-[40px] rounded-xl border text-xs font-bold ${getSubtleButtonClass()}`}
                   >
                     A+
                   </button>
                 </div>
               </div>
 
+              {/* Line Spacing Adjuster */}
+              <div className="space-y-2 mb-5">
+                <label className={`text-xs font-semibold ${getMutedTextClass()}`}>Line Spacing</label>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {[
+                    { label: 'Compact', value: 1.65 },
+                    { label: 'Normal', value: 1.85 },
+                    { label: 'Relaxed', value: 2.05 },
+                  ].map((opt) => (
+                    <button
+                      key={opt.label}
+                      onClick={() => setLineHeight(opt.value)}
+                      className={`min-h-[38px] rounded-xl text-xs font-medium border transition-all ${
+                        lineHeight === opt.value
+                          ? 'bg-amber-500 text-slate-950 border-amber-500 font-bold'
+                          : getSubtleButtonClass()
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               {/* Auto-Scroll Toggle */}
               <div className="space-y-2 mb-5">
-                <div className="flex justify-between items-center text-xs font-semibold text-slate-400">
+                <div className={`flex justify-between items-center text-xs font-semibold ${getMutedTextClass()}`}>
                   <span>Auto-Scroll</span>
                   <button
                     onClick={() => setAutoScrollActive(!autoScrollActive)}
-                    className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase transition-all ${
+                    className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
                       autoScrollActive
                         ? 'bg-emerald-500 text-slate-950'
-                        : 'bg-slate-800 text-slate-400'
+                        : getSubtleButtonClass()
                     }`}
                   >
                     {autoScrollActive ? 'Active' : 'Off'}
@@ -1153,10 +1285,10 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
                       <button
                         key={speed}
                         onClick={() => setAutoScrollSpeed(speed)}
-                        className={`flex-1 py-1 rounded text-[10px] font-mono border ${
+                        className={`flex-1 py-1.5 rounded-lg text-xs font-mono border ${
                           autoScrollSpeed === speed
                             ? 'bg-amber-500 text-slate-950 font-bold border-amber-400'
-                            : 'bg-slate-900 border-slate-700 text-slate-400'
+                            : getSubtleButtonClass()
                         }`}
                       >
                         {speed}x
@@ -1167,16 +1299,16 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
               </div>
 
               {/* Audio Narration */}
-              <div className="pt-3 border-t border-slate-800/80">
+              <div className={`pt-3 border-t ${getDividerBorderClass()}`}>
                 <button
                   onClick={toggleSpeech}
-                  className={`w-full flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-bold transition-all ${
+                  className={`w-full min-h-[44px] flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold transition-all border ${
                     isSpeaking
-                      ? 'bg-rose-500 text-white animate-pulse shadow-md shadow-rose-500/20'
-                      : 'bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700'
+                      ? 'bg-rose-500 text-white border-rose-500 shadow-md shadow-rose-500/20'
+                      : getSubtleButtonClass()
                   }`}
                 >
-                  {isSpeaking ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4 text-amber-400" />}
+                  {isSpeaking ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4 text-amber-500" />}
                   <span>{isSpeaking ? 'Pause Audio Voice' : 'Listen with Audio Voice'}</span>
                 </button>
               </div>
@@ -1184,13 +1316,13 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
 
             {/* Share Story Card */}
             <div className={`p-4 rounded-2xl border shadow-xl ${getContainerBg()}`}>
-              <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">
+              <h4 className={`text-xs font-bold uppercase tracking-wider mb-3 ${getMutedTextClass()}`}>
                 Share this Story
               </h4>
               <div className="flex items-center gap-2">
                 <button
                   onClick={handleCopyLink}
-                  className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs text-slate-200 transition-colors"
+                  className={`flex-1 min-h-[44px] flex items-center justify-center gap-1.5 py-2 rounded-xl border text-xs font-semibold transition-colors ${getSubtleButtonClass()}`}
                 >
                   <Copy className="w-3.5 h-3.5" />
                   <span>Copy Link</span>
@@ -1199,8 +1331,9 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
                   href={`https://wa.me/?text=${encodeURIComponent(`Read "${story.title}" by ${story.author} on StoryNest: ${window.location.href}`)}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="p-2 rounded-lg bg-emerald-950/60 border border-emerald-600/40 text-emerald-400 hover:bg-emerald-900/60 transition-colors"
+                  className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-emerald-950/60 border border-emerald-600/40 text-emerald-400 hover:bg-emerald-900/60 transition-colors"
                   title="Share on WhatsApp"
+                  aria-label="Share on WhatsApp"
                 >
                   <Share2 className="w-4 h-4" />
                 </a>
@@ -1209,6 +1342,279 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
           </aside>
         </div>
       </div>
+
+      {/* =================================================================== */}
+      {/* MOBILE THUMB-ZONE READER BAR (< lg) — Instant Access Without Scroll */}
+      {/* =================================================================== */}
+      <nav
+        aria-label="Mobile reader tools"
+        className={`lg:hidden fixed bottom-0 left-0 right-0 z-40 h-[56px] px-2 border-t backdrop-blur-lg grid grid-cols-4 items-center gap-1 transition-colors ${getHeaderClasses()}`}
+      >
+        <button
+          type="button"
+          onClick={() => setMobileSheet(mobileSheet === 'chapters' ? null : 'chapters')}
+          className={`min-h-[44px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors ${
+            mobileSheet === 'chapters' ? 'text-amber-500' : getMutedTextClass()
+          }`}
+        >
+          <List className="w-4 h-4" />
+          <span>Chapters</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setMobileSheet(mobileSheet === 'display' ? null : 'display')}
+          className={`min-h-[44px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors ${
+            mobileSheet === 'display' ? 'text-amber-500' : getMutedTextClass()
+          }`}
+        >
+          <Type className="w-4 h-4" />
+          <span>Display</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setMobileSheet(null);
+            setShowPdfModal(true);
+          }}
+          className="min-h-[44px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold text-amber-500 transition-colors active:scale-95"
+        >
+          <FileText className="w-4 h-4" />
+          <span>PDF View</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setMobileSheet(null);
+            openShareModal({ story });
+          }}
+          className={`min-h-[44px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors ${getMutedTextClass()}`}
+        >
+          <Share2 className="w-4 h-4" />
+          <span>Share</span>
+        </button>
+      </nav>
+
+      {/* Mobile Slide-Up Sheets for Chapters & Display Preferences */}
+      <AnimatePresence>
+        {mobileSheet && (
+          <div className="lg:hidden fixed inset-0 z-50 flex items-end">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setMobileSheet(null)}
+              className="absolute inset-0 bg-black/60 backdrop-blur-xs"
+            />
+
+            <motion.div
+              initial={{ y: '100%' }}
+              animate={{ y: 0 }}
+              exit={{ y: '100%' }}
+              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              className={`relative z-10 w-full max-h-[78dvh] rounded-t-3xl border-t p-5 pb-7 overflow-y-auto shadow-2xl ${getContainerBg()}`}
+            >
+              {/* Drag Handle */}
+              <div className="w-10 h-1.5 rounded-full bg-slate-500/40 mx-auto mb-4" />
+
+              {mobileSheet === 'chapters' && (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h3 className="font-serif-heading text-lg font-bold">Chapters</h3>
+                      <p className={`text-xs ${getMutedTextClass()}`}>
+                        {chapters.length} {chapters.length === 1 ? 'chapter' : 'chapters'} · {story.title}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setMobileSheet(null)}
+                      className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border ${getSubtleButtonClass()}`}
+                      aria-label="Close chapters"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <div className="space-y-2">
+                    {chapters.map((ch, idx) => {
+                      const isActive = idx === currentChapterIndex;
+                      return (
+                        <button
+                          key={ch.id}
+                          onClick={() => {
+                            setCurrentChapterIndex(idx);
+                            setMobileSheet(null);
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                          }}
+                          className={`w-full min-h-[48px] text-left px-3.5 py-3 rounded-xl text-sm transition-all flex items-center justify-between gap-3 border ${
+                            isActive
+                              ? 'bg-amber-500 text-slate-950 border-amber-500 font-bold'
+                              : getSubtleButtonClass()
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span className={`text-xs font-mono tabular-nums ${isActive ? 'text-slate-950 font-bold' : 'text-amber-500'}`}>
+                              {ch.chapterNumber.toString().padStart(2, '0')}
+                            </span>
+                            <span className="truncate">{ch.chapterTitle}</span>
+                          </div>
+                          <span className="text-xs opacity-75 shrink-0">{ch.readTime || '4m'}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {mobileSheet === 'display' && (
+                <div className="space-y-5">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-serif-heading text-lg font-bold">Reading Display</h3>
+                    <button
+                      type="button"
+                      onClick={() => setMobileSheet(null)}
+                      className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border ${getSubtleButtonClass()}`}
+                      aria-label="Close display settings"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {/* Theme Selector */}
+                  <div className="space-y-2">
+                    <label className={`text-xs font-semibold ${getMutedTextClass()}`}>Paper Theme</label>
+                    <div className="grid grid-cols-4 gap-2">
+                      {[
+                        { id: 'dark', label: 'Dark', bg: 'bg-[#070b14] text-slate-100 border-slate-700' },
+                        { id: 'sepia', label: 'Sepia', bg: 'bg-[#f4e9d6] text-[#2b1f12] border-amber-400/70' },
+                        { id: 'light', label: 'Light', bg: 'bg-white text-slate-900 border-slate-300' },
+                        { id: 'midnight', label: 'OLED', bg: 'bg-black text-slate-200 border-slate-700' },
+                      ].map((t) => (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => setTheme(t.id as ReaderTheme)}
+                          className={`min-h-[44px] rounded-xl text-xs font-semibold border transition-all ${t.bg} ${
+                            theme === t.id ? 'ring-2 ring-amber-500 font-bold' : 'opacity-80'
+                          }`}
+                        >
+                          {t.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Font Size */}
+                  <div className="space-y-2">
+                    <div className={`flex justify-between items-center text-xs font-semibold ${getMutedTextClass()}`}>
+                      <span>Text Size</span>
+                      <span className="font-mono tabular-nums text-amber-500">{fontSize}px</span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setFontSize((s) => Math.max(14, s - 2))}
+                        className={`min-h-[44px] rounded-xl border text-sm font-bold ${getSubtleButtonClass()}`}
+                      >
+                        A-
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFontSize(18)}
+                        className={`min-h-[44px] rounded-xl border text-xs font-semibold ${getSubtleButtonClass()}`}
+                      >
+                        Reset
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFontSize((s) => Math.min(26, s + 2))}
+                        className={`min-h-[44px] rounded-xl border text-sm font-bold ${getSubtleButtonClass()}`}
+                      >
+                        A+
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Line Spacing */}
+                  <div className="space-y-2">
+                    <label className={`text-xs font-semibold ${getMutedTextClass()}`}>Line Spacing</label>
+                    <div className="grid grid-cols-3 gap-2">
+                      {[
+                        { label: 'Compact', value: 1.65 },
+                        { label: 'Normal', value: 1.85 },
+                        { label: 'Relaxed', value: 2.05 },
+                      ].map((opt) => (
+                        <button
+                          key={opt.label}
+                          type="button"
+                          onClick={() => setLineHeight(opt.value)}
+                          className={`min-h-[44px] rounded-xl border text-xs font-semibold ${
+                            lineHeight === opt.value
+                              ? 'bg-amber-500 text-slate-950 border-amber-500 font-bold'
+                              : getSubtleButtonClass()
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Audio & Auto-Scroll */}
+                  <div className="grid grid-cols-2 gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={toggleSpeech}
+                      className={`min-h-[44px] px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 ${
+                        isSpeaking ? 'bg-rose-500 text-white border-rose-500' : getSubtleButtonClass()
+                      }`}
+                    >
+                      {isSpeaking ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4 text-amber-500" />}
+                      <span>{isSpeaking ? 'Stop Audio' : 'Read Aloud'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setAutoScrollActive(!autoScrollActive)}
+                      className={`min-h-[44px] px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 ${
+                        autoScrollActive ? 'bg-emerald-500 text-slate-950 border-emerald-500' : getSubtleButtonClass()
+                      }`}
+                    >
+                      <span>Auto-Scroll: {autoScrollActive ? 'On' : 'Off'}</span>
+                    </button>
+                  </div>
+
+                  {/* Direct Full-Screen PDF link */}
+                  <div className={`pt-3 border-t flex gap-2 ${getDividerBorderClass()}`}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileSheet(null);
+                        navigate(`pdf-reader:${story.id}`);
+                      }}
+                      className="flex-1 min-h-[44px] px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-2"
+                    >
+                      <FileText className="w-4 h-4" />
+                      <span>Open Full-Screen PDF</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleDownloadOriginalPdf}
+                      className={`min-h-[44px] px-4 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 ${getSubtleButtonClass()}`}
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>Save</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
 
       {/* Report Story Modal */}
       <ReportModal

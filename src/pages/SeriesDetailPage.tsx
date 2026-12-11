@@ -226,13 +226,13 @@ export const SeriesDetailPage: React.FC<SeriesDetailPageProps> = ({
             )}
 
             {series.description && (
-              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-2xl">
+              <p className="text-sm text-slate-300 leading-relaxed max-w-2xl">
                 {series.description}
               </p>
             )}
 
             {/* Quick Metrics */}
-            <div className="flex flex-wrap items-center gap-6 pt-2 text-xs text-slate-400">
+            <div className="flex flex-wrap items-center gap-6 pt-2 text-xs text-slate-400 tabular-nums">
               <div className="flex items-center gap-2">
                 <BookOpen className="w-4 h-4 text-amber-400" />
                 <span className="font-semibold text-slate-200">
@@ -252,7 +252,7 @@ export const SeriesDetailPage: React.FC<SeriesDetailPageProps> = ({
               {firstStory ? (
                 <button
                   onClick={() => navigate(`read:${firstStory.id}`)}
-                  className="px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-2 transition-all shadow-lg shadow-amber-500/20"
+                  className="w-full sm:w-auto px-6 py-3 min-h-[46px] rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm sm:text-xs flex items-center justify-center gap-2 transition-all shadow-lg shadow-amber-500/20"
                 >
                   <BookOpen className="w-4 h-4" />
                   <span>Start Reading Series (Part 1)</span>
@@ -268,7 +268,7 @@ export const SeriesDetailPage: React.FC<SeriesDetailPageProps> = ({
                   navigator.clipboard.writeText(`${window.location.origin}/#series:${series.id}`);
                   addToast('Series link copied to clipboard!', 'success');
                 }}
-                className="px-4 py-3 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700 font-medium text-xs flex items-center gap-2 transition-colors"
+                className="w-full sm:w-auto px-4 py-3 min-h-[46px] rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700 font-medium text-sm sm:text-xs flex items-center justify-center gap-2 transition-colors"
               >
                 <Share2 className="w-4 h-4 text-amber-400" />
                 <span>Share Series</span>
@@ -459,7 +459,7 @@ export const SeriesDetailPage: React.FC<SeriesDetailPageProps> = ({
                       <>
                         <button
                           onClick={() => navigate(`read:${story.id}`)}
-                          className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
+                          className="px-4 py-2.5 min-h-[44px] sm:min-h-0 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
                         >
                           <BookOpen className="w-3.5 h-3.5" />
                           <span>Read Book</span>
@@ -468,7 +468,7 @@ export const SeriesDetailPage: React.FC<SeriesDetailPageProps> = ({
                         {isAuthor && (
                           <button
                             onClick={() => removeStoryFromSeries(story.id)}
-                            className="p-2 rounded-xl text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+                            className="p-2.5 min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 rounded-xl text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors flex items-center justify-center"
                             title="Remove from series (keeps story in library)"
                           >
                             <Trash2 className="w-4 h-4" />
@@ -533,7 +533,7 @@ export const SeriesDetailPage: React.FC<SeriesDetailPageProps> = ({
                     required
                     value={selectedStoryToAdd}
                     onChange={(e) => setSelectedStoryToAdd(e.target.value)}
-                    className="w-full bg-[#070b14] border border-slate-700 rounded-xl px-3.5 py-2.5 text-slate-100 focus:outline-none focus:border-amber-500"
+                    className="w-full bg-[#070b14] border border-slate-700 rounded-xl px-3.5 py-2.5 min-h-[44px] text-base sm:text-xs text-slate-100 focus:outline-none focus:border-amber-500"
                   >
                     <option value="">-- Choose one of your stories --</option>
                     {candidateStories.map((st) => (
@@ -553,7 +553,7 @@ export const SeriesDetailPage: React.FC<SeriesDetailPageProps> = ({
                     min={1}
                     value={partNumberInput}
                     onChange={(e) => setPartNumberInput(parseInt(e.target.value) || 1)}
-                    className="w-full bg-[#070b14] border border-slate-700 rounded-xl px-3.5 py-2.5 text-slate-100 focus:outline-none focus:border-amber-500"
+                    className="w-full bg-[#070b14] border border-slate-700 rounded-xl px-3.5 py-2.5 min-h-[44px] text-base sm:text-xs text-slate-100 focus:outline-none focus:border-amber-500"
                   />
                   <p className="text-[11px] text-slate-500 mt-1">
                     Stories in the series will be displayed in sequential order according to this number.

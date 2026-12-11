@@ -29,13 +29,13 @@ export const GenresPage: React.FC<GenresPageProps> = ({ navigate }) => {
           Explore by <span className="text-amber-400 font-normal italic">Genre</span>
         </h1>
 
-        <p className="text-xs sm:text-sm text-slate-400 mt-2.5 sm:mt-3 max-w-xl mx-auto leading-relaxed">
+        <p className="text-sm text-slate-400 mt-2.5 sm:mt-3 max-w-xl mx-auto leading-relaxed">
           From heartwarming romances to thrilling mysteries, find stories that match your mood.
         </p>
       </div>
 
       {/* 10 Genre Cards Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3.5 sm:gap-6 mb-12 sm:mb-16">
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-5 mb-12 sm:mb-16">
         {GENRE_DATA.map((genre) => (
           <GenreCard
             key={genre.id}
@@ -51,10 +51,10 @@ export const GenresPage: React.FC<GenresPageProps> = ({ navigate }) => {
         <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-48 bg-amber-500/10 blur-3xl pointer-events-none" />
 
         <div className="relative z-10 text-center sm:text-left max-w-lg">
-          <h3 className="font-serif-heading text-lg sm:text-2xl font-bold text-slate-100">
+          <h3 className="font-serif-heading text-xl sm:text-2xl font-bold text-slate-100">
             Can't find what you're looking for?
           </h3>
-          <p className="text-xs sm:text-sm text-slate-400 mt-1.5 leading-relaxed">
+          <p className="text-sm text-slate-400 mt-1.5 leading-relaxed">
             Browse all stories and discover your next favorite read across multiple categories and themes.
           </p>
         </div>
@@ -62,7 +62,7 @@ export const GenresPage: React.FC<GenresPageProps> = ({ navigate }) => {
         <div className="relative z-10 shrink-0 w-full sm:w-auto">
           <button
             onClick={() => navigate('stories')}
-            className="w-full sm:w-auto flex items-center justify-center gap-2 px-6 py-3.5 sm:py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-all duration-200 shadow-lg shadow-amber-500/20 active:scale-[0.98]"
+            className="w-full sm:w-auto flex items-center justify-center gap-2 px-6 py-3.5 sm:py-3 min-h-[48px] sm:min-h-[44px] rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm sm:text-xs transition-all duration-200 shadow-lg shadow-amber-500/20 active:scale-[0.98]"
           >
             <span>Browse All Stories</span>
             <ArrowRight className="w-4 h-4" />

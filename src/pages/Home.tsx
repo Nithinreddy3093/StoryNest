@@ -82,7 +82,7 @@ export const Home: React.FC<HomeProps> = ({ navigate, onOpenHowItWorks }) => {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.5 }}
-              className="font-serif-heading text-3xl sm:text-5xl lg:text-6xl font-bold tracking-tight text-slate-50 leading-[1.2] sm:leading-[1.15]"
+              className="font-serif-heading text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight text-slate-50 leading-[1.16] text-balance"
             >
               Stories that <br />
               touch <span className="text-amber-400 font-normal italic">hearts</span>
@@ -93,7 +93,7 @@ export const Home: React.FC<HomeProps> = ({ navigate, onOpenHowItWorks }) => {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.5, delay: 0.1 }}
-              className="text-sm sm:text-lg text-slate-300 mt-3 sm:mt-4 leading-relaxed font-sans-ui max-w-lg"
+              className="text-base sm:text-lg text-slate-300 mt-4 leading-relaxed font-sans-ui max-w-lg"
             >
               Read beautiful stories, short or long. <br />
               Love, loss, hope and more...
@@ -104,18 +104,18 @@ export const Home: React.FC<HomeProps> = ({ navigate, onOpenHowItWorks }) => {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.5, delay: 0.2 }}
-              className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-4 mt-6 sm:mt-8 max-w-md sm:max-w-none"
+              className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-4 mt-7 sm:mt-8 max-w-md sm:max-w-none"
             >
               <button
                 onClick={() => navigate('stories')}
-                className="px-6 py-3.5 sm:py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm transition-all duration-200 shadow-lg shadow-amber-500/25 hover:shadow-amber-500/40 hover:scale-[1.02] active:scale-[0.98] text-center"
+                className="min-h-[48px] px-6 py-3.5 sm:py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm transition-all duration-200 shadow-lg shadow-amber-500/25 hover:shadow-amber-500/40 hover:scale-[1.02] active:scale-[0.98] text-center"
               >
                 Explore Stories
               </button>
 
               <button
                 onClick={onOpenHowItWorks}
-                className="flex items-center justify-center gap-2 px-5 py-3.5 sm:py-3 rounded-xl bg-slate-900/80 hover:bg-slate-800 text-slate-200 hover:text-white border border-slate-700 font-medium text-sm transition-all duration-200 backdrop-blur-md"
+                className="min-h-[48px] flex items-center justify-center gap-2 px-5 py-3.5 sm:py-3 rounded-xl bg-slate-900/80 hover:bg-slate-800 text-slate-200 hover:text-white border border-slate-700 font-medium text-sm transition-all duration-200 backdrop-blur-md"
               >
                 <div className="w-5 h-5 rounded-full bg-amber-500/20 text-amber-400 flex items-center justify-center">
                   <Play className="w-2.5 h-2.5 fill-current ml-0.5" />
@@ -147,7 +147,7 @@ export const Home: React.FC<HomeProps> = ({ navigate, onOpenHowItWorks }) => {
 
         {/* Featured Stories Grid */}
         {featuredStories.length > 0 ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-5">
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-5">
             {featuredStories.map((story) => (
               <StoryCard
                 key={story.id}
@@ -164,12 +164,12 @@ export const Home: React.FC<HomeProps> = ({ navigate, onOpenHowItWorks }) => {
             <h3 className="font-serif-heading text-lg font-semibold text-slate-200 mb-1">
               No stories available yet
             </h3>
-            <p className="text-xs text-slate-400 mb-5 max-w-sm">
+            <p className="text-sm text-slate-400 mb-5 max-w-sm leading-relaxed">
               Be the first storyteller to publish your heartfelt stories, poetry, or memories on StoryNest.
             </p>
             <button
               onClick={() => navigate('upload')}
-              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shadow-md shadow-amber-500/20 transition-all active:scale-95"
+              className="min-h-[44px] flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm shadow-md shadow-amber-500/20 transition-all active:scale-95"
             >
               <Plus className="w-4 h-4" />
               <span>Publish Your Story</span>
@@ -183,19 +183,19 @@ export const Home: React.FC<HomeProps> = ({ navigate, onOpenHowItWorks }) => {
         <div className="flex items-center justify-between mb-4 sm:mb-6">
           <div className="flex items-center gap-2">
             <BookOpen className="w-4 h-4 text-amber-400" />
-            <h2 className="font-serif-heading text-lg sm:text-2xl font-bold text-slate-100">
+            <h2 className="font-serif-heading text-xl sm:text-2xl font-bold text-slate-100">
               Browse by Genre
             </h2>
           </div>
           <button
             onClick={() => navigate('genres')}
-            className="text-xs font-semibold text-amber-400/90 hover:text-amber-300 transition-colors py-1 px-2 rounded-lg hover:bg-amber-500/10"
+            className="min-h-[40px] flex items-center text-sm sm:text-xs font-semibold text-amber-400/90 hover:text-amber-300 transition-colors px-2.5 rounded-lg hover:bg-amber-500/10"
           >
             All Genres →
           </button>
         </div>
 
-        {/* Genre Buttons Pill Carousel / Grid */}
+        {/* Genre Buttons Grid */}
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-8 gap-2.5 sm:gap-3">
           {[
             'Romance',
@@ -216,7 +216,7 @@ export const Home: React.FC<HomeProps> = ({ navigate, onOpenHowItWorks }) => {
                   navigate(`stories:${genreName}`);
                 }
               }}
-              className="flex items-center justify-center gap-2 p-2.5 sm:p-3 rounded-xl bg-[#0b111e]/75 hover:bg-[#131c31]/90 border border-slate-800/80 hover:border-amber-500/50 backdrop-blur-md transition-all duration-200 text-slate-200 hover:text-amber-300 shadow-sm group text-xs font-medium min-h-[44px] active:scale-[0.98]"
+              className="flex items-center justify-center gap-2 px-3 py-3 rounded-xl bg-[#0b111e]/75 hover:bg-[#131c31]/90 border border-slate-800/80 hover:border-amber-500/50 backdrop-blur-md transition-all duration-200 text-slate-200 hover:text-amber-300 shadow-sm group text-sm sm:text-xs font-medium min-h-[46px] active:scale-[0.98]"
             >
               {getGenreIcon(genreName)}
               <span className="truncate">{genreName}</span>

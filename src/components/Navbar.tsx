@@ -220,10 +220,10 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
           {/* Upload Story Button */}
           <button
             onClick={() => navigate('upload')}
-            className="flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs transition-all duration-200 shadow-md shadow-amber-500/20 hover:shadow-amber-500/30 hover:scale-[1.02] active:scale-[0.98] min-h-[38px] sm:min-h-[40px]"
+            className="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs sm:text-xs transition-all duration-200 shadow-md shadow-amber-500/20 hover:shadow-amber-500/30 hover:scale-[1.02] active:scale-[0.98] min-h-[44px] sm:min-h-[40px]"
             title="Publish a story or PDF"
           >
-            <Upload className="w-3.5 h-3.5 shrink-0" />
+            <Upload className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
             <span className="hidden sm:inline">Upload Story</span>
             <span className="sm:hidden text-xs font-bold">Write</span>
           </button>
@@ -236,12 +236,12 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
                   setNotificationsOpen(!notificationsOpen);
                   setUserDropdownOpen(false);
                 }}
-                className="relative p-2 sm:p-2.5 rounded-full border border-slate-700/80 hover:border-amber-500/60 text-slate-300 hover:text-amber-400 bg-slate-900/60 transition-all min-w-[38px] min-h-[38px] sm:min-w-[40px] sm:min-h-[40px] flex items-center justify-center"
+                className="relative p-2 sm:p-2.5 rounded-full border border-slate-700/80 hover:border-amber-500/60 text-slate-300 hover:text-amber-400 bg-slate-900/60 transition-all min-w-[44px] min-h-[44px] sm:min-w-[40px] sm:min-h-[40px] flex items-center justify-center"
                 aria-label="Notifications"
               >
                 <Bell className="w-4 h-4" />
                 {unreadNotificationsCount > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 bg-amber-500 text-slate-950 font-bold text-[10px] rounded-full flex items-center justify-center shadow-lg shadow-amber-500/50 animate-pulse">
+                  <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 bg-amber-500 text-slate-950 font-bold text-[10px] rounded-full flex items-center justify-center shadow-lg shadow-amber-500/40 tabular-nums">
                     {unreadNotificationsCount}
                   </span>
                 )}
@@ -285,7 +285,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
                   setAuthModalMode('login');
                   setShowAuthModal(true);
                 }}
-                className="w-9 h-9 rounded-full flex items-center justify-center border border-slate-700/80 hover:border-amber-500/60 text-slate-300 hover:text-amber-400 bg-slate-900/60 transition-all"
+                className="min-w-[44px] min-h-[44px] sm:min-w-[40px] sm:min-h-[40px] rounded-full flex items-center justify-center border border-slate-700/80 hover:border-amber-500/60 text-slate-300 hover:text-amber-400 bg-slate-900/60 transition-all"
                 aria-label="Login"
               >
                 <UserIcon className="w-4 h-4" />
@@ -433,7 +433,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
           {/* Mobile Menu Toggle Button */}
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="lg:hidden p-2 rounded-xl text-slate-200 hover:text-white bg-slate-900/90 border border-slate-700/80 flex items-center justify-center min-w-[38px] min-h-[38px] active:scale-95 transition-transform"
+            className="lg:hidden p-2 rounded-xl text-slate-200 hover:text-white bg-slate-900/90 border border-slate-700/80 flex items-center justify-center min-w-[44px] min-h-[44px] active:scale-95 transition-transform"
             aria-label="Toggle menu"
           >
             {mobileMenuOpen ? <X className="w-5 h-5 text-amber-400" /> : <Menu className="w-5 h-5" />}
@@ -449,7 +449,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
             animate={{ opacity: 1, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}
             transition={{ duration: 0.25 }}
-            className="lg:hidden border-t border-amber-500/10 bg-[#070b14]/95 backdrop-blur-2xl px-4 pt-3 pb-6 space-y-4 max-h-[85vh] overflow-y-auto"
+            className="lg:hidden border-t border-amber-500/10 bg-[#070b14]/98 backdrop-blur-2xl px-4 pt-3.5 pb-6 space-y-4 max-h-[85dvh] overflow-y-auto"
           >
             {/* Mobile Search Bar */}
             <form onSubmit={handleSearchSubmit} className="relative">
@@ -458,11 +458,11 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
                 placeholder="Search stories, authors, tags..."
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
-                className="w-full bg-[#0b111e] text-xs text-slate-200 placeholder-slate-500 pl-3.5 pr-9 py-2.5 rounded-xl border border-slate-700/80 focus:border-amber-500 focus:outline-none"
+                className="w-full bg-[#0b111e] text-base sm:text-xs text-slate-200 placeholder-slate-500 pl-4 pr-11 py-2.5 min-h-[44px] rounded-xl border border-slate-700/80 focus:border-amber-500 focus:outline-none"
               />
               <button
                 type="submit"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-amber-400 p-1"
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 text-amber-400 min-w-[40px] min-h-[40px] flex items-center justify-center"
                 aria-label="Search"
               >
                 <Search className="w-4 h-4" />
@@ -471,7 +471,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
 
             {/* Mobile Navigation Links Grid */}
             <div>
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-2">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">
                 Discover
               </div>
               <div className="grid grid-cols-2 gap-2">
@@ -484,10 +484,10 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
                         navigate(link.route);
                         setMobileMenuOpen(false);
                       }}
-                      className={`p-2.5 rounded-xl text-left text-xs font-semibold border flex items-center justify-between transition-all min-h-[44px] ${
+                      className={`px-3.5 py-2.5 rounded-xl text-left text-sm font-semibold border flex items-center justify-between transition-all min-h-[46px] ${
                         isActive
                           ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-md shadow-amber-500/20'
-                          : 'bg-slate-900/70 border-slate-800 text-slate-300 hover:bg-slate-800'
+                          : 'bg-slate-900/70 border-slate-800 text-slate-200 hover:bg-slate-800'
                       }`}
                     >
                       <span>{link.name}</span>
@@ -526,15 +526,15 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 text-xs">
+                <div className="grid grid-cols-2 gap-2 text-sm">
                   <button
                     onClick={() => {
                       navigate(`profile:${currentUser.username || currentUser.id}`);
                       setMobileMenuOpen(false);
                     }}
-                    className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-900/60 border border-slate-800 text-slate-300 hover:text-white min-h-[44px]"
+                    className="flex items-center gap-2 px-3 py-2.5 rounded-xl bg-slate-900/60 border border-slate-800 text-slate-200 hover:text-white min-h-[46px]"
                   >
-                    <BookOpen className="w-3.5 h-3.5 text-amber-400" />
+                    <BookOpen className="w-4 h-4 text-amber-400 shrink-0" />
                     <span>My Stories</span>
                   </button>
 
@@ -543,9 +543,9 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
                       navigate('profile:bookmarks');
                       setMobileMenuOpen(false);
                     }}
-                    className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-900/60 border border-slate-800 text-slate-300 hover:text-white min-h-[44px]"
+                    className="flex items-center gap-2 px-3 py-2.5 rounded-xl bg-slate-900/60 border border-slate-800 text-slate-200 hover:text-white min-h-[46px]"
                   >
-                    <Bookmark className="w-3.5 h-3.5 text-amber-400" />
+                    <Bookmark className="w-4 h-4 text-amber-400 shrink-0" />
                     <span>Bookmarks</span>
                   </button>
 
@@ -554,14 +554,14 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
                       navigate('profile:requests');
                       setMobileMenuOpen(false);
                     }}
-                    className="flex items-center justify-between p-2.5 rounded-xl bg-slate-900/60 border border-slate-800 text-slate-300 hover:text-white min-h-[44px]"
+                    className="flex items-center justify-between px-3 py-2.5 rounded-xl bg-slate-900/60 border border-slate-800 text-slate-200 hover:text-white min-h-[46px]"
                   >
                     <div className="flex items-center gap-2">
-                      <Users className="w-3.5 h-3.5 text-amber-400" />
+                      <Users className="w-4 h-4 text-amber-400 shrink-0" />
                       <span>Requests</span>
                     </div>
                     {currentUser.followRequests && currentUser.followRequests.length > 0 && (
-                      <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-amber-500 text-slate-950">
+                      <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500 text-slate-950 tabular-nums">
                         {currentUser.followRequests.length}
                       </span>
                     )}
@@ -572,9 +572,9 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
                       navigate('profile:settings');
                       setMobileMenuOpen(false);
                     }}
-                    className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-900/60 border border-slate-800 text-slate-300 hover:text-white min-h-[44px]"
+                    className="flex items-center gap-2 px-3 py-2.5 rounded-xl bg-slate-900/60 border border-slate-800 text-slate-200 hover:text-white min-h-[46px]"
                   >
-                    <Settings className="w-3.5 h-3.5 text-amber-400" />
+                    <Settings className="w-4 h-4 text-amber-400 shrink-0" />
                     <span>Settings</span>
                   </button>
                 </div>
@@ -585,7 +585,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
                       navigate('admin');
                       setMobileMenuOpen(false);
                     }}
-                    className="w-full flex items-center justify-center gap-2 p-2.5 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-300 font-semibold text-xs min-h-[44px]"
+                    className="w-full flex items-center justify-center gap-2 p-2.5 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-300 font-semibold text-sm min-h-[46px]"
                   >
                     <ShieldCheck className="w-4 h-4" />
                     <span>Admin Moderation Panel</span>
@@ -598,9 +598,9 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
                     logout();
                     setMobileMenuOpen(false);
                   }}
-                  className="w-full flex items-center justify-center gap-2 py-3 rounded-xl text-xs font-semibold text-rose-400 bg-rose-950/20 border border-rose-900/30 hover:bg-rose-950/40 transition-colors min-h-[44px]"
+                  className="w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-semibold text-rose-400 bg-rose-950/20 border border-rose-900/30 hover:bg-rose-950/40 transition-colors min-h-[46px]"
                 >
-                  <LogOut className="w-3.5 h-3.5" />
+                  <LogOut className="w-4 h-4" />
                   <span>Log Out</span>
                 </button>
               </div>
@@ -612,7 +612,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
                     setShowAuthModal(true);
                     setMobileMenuOpen(false);
                   }}
-                  className="w-full py-3 text-center text-xs font-bold rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-md shadow-amber-500/25 transition-all min-h-[44px]"
+                  className="w-full py-3 text-center text-sm font-bold rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-md shadow-amber-500/25 transition-all min-h-[48px]"
                 >
                   Log In / Create Account
                 </button>

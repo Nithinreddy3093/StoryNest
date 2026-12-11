@@ -634,7 +634,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ navigate, subroute }) 
                   <button
                     key={tab.id}
                     onClick={() => setActiveTab(tab.id as any)}
-                    className={`flex items-center gap-2 px-3.5 sm:px-4 py-2.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all min-h-[40px] shrink-0 active:scale-[0.97] ${
+                    className={`flex items-center gap-2 px-3.5 sm:px-4 py-2.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all min-h-[44px] sm:min-h-[40px] shrink-0 active:scale-[0.97] ${
                       isActive
                         ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/25'
                         : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/60 bg-slate-900/40 border border-slate-800/80 sm:border-0'
@@ -854,7 +854,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ navigate, subroute }) 
           {activeTab === 'bookmarks' && isOwnProfile && (
             <div>
               {bookmarkedStories.length > 0 ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
+                <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5">
                   {bookmarkedStories.map((story) => (
                     <StoryCard
                       key={story.id}
@@ -1099,7 +1099,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ navigate, subroute }) 
                       required
                       value={name}
                       onChange={(e) => setName(e.target.value)}
-                      className="w-full bg-[#070b14] border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-slate-100 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30"
+                      className="w-full bg-[#070b14] border border-slate-700 rounded-xl px-3.5 py-2.5 min-h-[44px] text-base sm:text-xs text-slate-100 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30"
                     />
                   </div>
 
@@ -1108,7 +1108,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ navigate, subroute }) 
                       Username Handle (Unique)
                     </label>
                     <div className="relative">
-                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-mono text-amber-400">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm sm:text-xs font-mono text-amber-400">
                         @
                       </span>
                       <input
@@ -1116,11 +1116,11 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ navigate, subroute }) 
                         required
                         value={username}
                         onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
-                        className="w-full bg-[#070b14] border border-slate-700 rounded-xl pl-7 pr-3.5 py-2.5 text-xs text-slate-100 font-mono focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30"
+                        className="w-full bg-[#070b14] border border-slate-700 rounded-xl pl-8 sm:pl-7 pr-3.5 py-2.5 min-h-[44px] text-base sm:text-xs text-slate-100 font-mono focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30"
                         placeholder="your_handle"
                       />
                     </div>
-                    <span className="text-[10px] text-slate-500 mt-1 block truncate">
+                    <span className="text-[11px] text-slate-500 mt-1 block truncate">
                       Profile link: storynest.app/#profile/{username || 'username'}
                     </span>
                   </div>
@@ -1137,7 +1137,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ navigate, subroute }) 
                       value={penName}
                       onChange={(e) => setPenName(e.target.value)}
                       placeholder="e.g. Nithin Reddy"
-                      className="w-full bg-[#070b14] border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-slate-100 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30"
+                      className="w-full bg-[#070b14] border border-slate-700 rounded-xl px-3.5 py-2.5 min-h-[44px] text-base sm:text-xs text-slate-100 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30"
                     />
                   </div>
 
@@ -1161,12 +1161,12 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ navigate, subroute }) 
                         value={avatar.startsWith('data:') ? 'Custom Uploaded Photo' : avatar}
                         onChange={(e) => setAvatar(e.target.value)}
                         placeholder="https://..."
-                        className="flex-1 bg-[#070b14] border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-slate-100 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30"
+                        className="flex-1 bg-[#070b14] border border-slate-700 rounded-xl px-3.5 py-2.5 min-h-[44px] text-base sm:text-xs text-slate-100 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30"
                       />
                       <button
                         type="button"
                         onClick={() => setAvatarModalOpen(true)}
-                        className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-amber-400 text-xs font-semibold rounded-xl border border-slate-700 shrink-0"
+                        className="px-3.5 py-2 min-h-[44px] bg-slate-800 hover:bg-slate-700 text-amber-400 text-xs font-semibold rounded-xl border border-slate-700 shrink-0"
                       >
                         Change
                       </button>
@@ -1184,7 +1184,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ navigate, subroute }) 
                     value={bio}
                     onChange={(e) => setBio(e.target.value)}
                     placeholder="Tell the StoryNest community about your reading passions or stories..."
-                    className="w-full bg-[#070b14] border border-slate-700 rounded-xl p-3 text-xs text-slate-100 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30 leading-relaxed"
+                    className="w-full bg-[#070b14] border border-slate-700 rounded-xl p-3 text-base sm:text-xs text-slate-100 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30 leading-relaxed"
                   />
                 </div>
 
@@ -1199,7 +1199,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ navigate, subroute }) 
                       value={website}
                       onChange={(e) => setWebsite(e.target.value)}
                       placeholder="https://instagram.com/nithinreddy3093"
-                      className="w-full bg-[#070b14] border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-slate-100 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30"
+                      className="w-full bg-[#070b14] border border-slate-700 rounded-xl px-3.5 py-2.5 min-h-[44px] text-base sm:text-xs text-slate-100 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30"
                     />
                   </div>
 
@@ -1208,7 +1208,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ navigate, subroute }) 
                       Instagram Handle
                     </label>
                     <div className="relative">
-                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-mono text-slate-400">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm sm:text-xs font-mono text-slate-400">
                         @
                       </span>
                       <input
@@ -1216,7 +1216,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ navigate, subroute }) 
                         value={instagramHandle}
                         onChange={(e) => setInstagramHandle(e.target.value.replace(/^@/, ''))}
                         placeholder="nithinreddy3093"
-                        className="w-full bg-[#070b14] border border-slate-700 rounded-xl pl-7 pr-3.5 py-2.5 text-xs text-slate-100 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30"
+                        className="w-full bg-[#070b14] border border-slate-700 rounded-xl pl-8 sm:pl-7 pr-3.5 py-2.5 min-h-[44px] text-base sm:text-xs text-slate-100 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30"
                       />
                     </div>
                   </div>
@@ -1239,7 +1239,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ navigate, subroute }) 
                       <select
                         value={readingTheme}
                         onChange={(e) => setReadingTheme(e.target.value as ReaderTheme)}
-                        className="w-full bg-[#070b14] border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
+                        className="w-full bg-[#070b14] border border-slate-700 rounded-xl px-3 py-2.5 min-h-[44px] text-base sm:text-xs text-slate-200 focus:outline-none focus:border-amber-500"
                       >
                         <option value="dark">Dark Charcoal (Default)</option>
                         <option value="sepia">Warm Sepia Book</option>

@@ -65,7 +65,7 @@ export const SeriesListPage: React.FC<SeriesListPageProps> = ({ navigate }) => {
           <h1 className="text-3xl sm:text-4xl font-bold font-serif-heading text-slate-100 tracking-tight">
             Explore Story Collections
           </h1>
-          <p className="text-xs sm:text-sm text-slate-400 max-w-xl leading-relaxed">
+          <p className="text-sm text-slate-400 max-w-xl leading-relaxed">
             Immerse yourself in epic multi-part novels, ongoing chapter series, and cohesive story sagas written by passionate authors.
           </p>
         </div>
@@ -73,7 +73,7 @@ export const SeriesListPage: React.FC<SeriesListPageProps> = ({ navigate }) => {
         {currentUser && (
           <button
             onClick={() => setIsCreateModalOpen(true)}
-            className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-2 transition-all shadow-lg shadow-amber-500/20 shrink-0 self-start md:self-auto"
+            className="px-5 py-2.5 min-h-[44px] rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-2 transition-all shadow-lg shadow-amber-500/20 shrink-0 self-start md:self-auto"
           >
             <Plus className="w-4 h-4" />
             <span>Create New Series</span>
@@ -91,7 +91,7 @@ export const SeriesListPage: React.FC<SeriesListPageProps> = ({ navigate }) => {
             placeholder="Search series by title, author, or synopsis..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full bg-[#070b14] border border-slate-700/80 rounded-xl pl-10 pr-4 py-2 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-amber-500"
+            className="w-full bg-[#070b14] border border-slate-700/80 rounded-xl pl-10 pr-4 py-2.5 min-h-[44px] text-base sm:text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-amber-500"
           />
         </div>
 
@@ -99,7 +99,7 @@ export const SeriesListPage: React.FC<SeriesListPageProps> = ({ navigate }) => {
         <div className="flex items-center gap-2 w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0">
           <button
             onClick={() => setStatusFilter('all')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors ${
+            className={`px-3.5 py-2 min-h-[44px] sm:min-h-0 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors ${
               statusFilter === 'all'
                 ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -109,7 +109,7 @@ export const SeriesListPage: React.FC<SeriesListPageProps> = ({ navigate }) => {
           </button>
           <button
             onClick={() => setStatusFilter('ongoing')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors ${
+            className={`px-3.5 py-2 min-h-[44px] sm:min-h-0 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors ${
               statusFilter === 'ongoing'
                 ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20'
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -119,7 +119,7 @@ export const SeriesListPage: React.FC<SeriesListPageProps> = ({ navigate }) => {
           </button>
           <button
             onClick={() => setStatusFilter('completed')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors ${
+            className={`px-3.5 py-2 min-h-[44px] sm:min-h-0 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors ${
               statusFilter === 'completed'
                 ? 'bg-amber-400 text-slate-950 shadow-md'
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700'

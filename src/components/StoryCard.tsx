@@ -65,17 +65,17 @@ export const StoryCard: React.FC<StoryCardProps> = ({ story, onSelectStory }) =>
         <div className="absolute inset-0 bg-gradient-to-t from-[#0b111e] via-transparent to-black/30 pointer-events-none z-[2]" />
 
         {/* Floating Actions: Share & Bookmark */}
-        <div className="absolute top-2 right-2 sm:top-2.5 sm:right-2.5 flex items-center gap-1.5 z-10">
+        <div className="absolute top-2 right-2 flex items-center gap-1.5 z-10">
           <button
             onClick={(e) => {
               e.stopPropagation();
               openShareModal({ story });
             }}
-            className="p-2 sm:p-2 rounded-xl backdrop-blur-md bg-black/60 text-slate-300 hover:text-amber-400 hover:bg-black/80 transition-all duration-200 min-w-[34px] min-h-[34px] flex items-center justify-center"
+            className="p-2 rounded-xl backdrop-blur-md bg-black/65 text-slate-200 hover:text-amber-400 hover:bg-black/85 transition-all duration-200 min-w-[38px] min-h-[38px] flex items-center justify-center active:scale-95"
             aria-label="Share story link"
             title="Share Story Link"
           >
-            <Share2 className="w-3.5 h-3.5" />
+            <Share2 className="w-4 h-4" />
           </button>
 
           <button
@@ -83,27 +83,27 @@ export const StoryCard: React.FC<StoryCardProps> = ({ story, onSelectStory }) =>
               e.stopPropagation();
               toggleBookmark(story.id);
             }}
-            className={`p-2 rounded-xl backdrop-blur-md transition-all duration-200 min-w-[34px] min-h-[34px] flex items-center justify-center ${
+            className={`p-2 rounded-xl backdrop-blur-md transition-all duration-200 min-w-[38px] min-h-[38px] flex items-center justify-center active:scale-95 ${
               bookmarked
                 ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/30'
-                : 'bg-black/60 text-slate-300 hover:text-amber-400 hover:bg-black/80'
+                : 'bg-black/65 text-slate-200 hover:text-amber-400 hover:bg-black/85'
             }`}
             aria-label={bookmarked ? 'Remove bookmark' : 'Bookmark story'}
             title={bookmarked ? 'Remove bookmark' : 'Bookmark story'}
           >
-            <Bookmark className={`w-3.5 h-3.5 ${bookmarked ? 'fill-current' : ''}`} />
+            <Bookmark className={`w-4 h-4 ${bookmarked ? 'fill-current' : ''}`} />
           </button>
         </div>
 
         {/* Status Badge if not published or visibility tag */}
-        <div className="absolute top-2 left-2 sm:top-2.5 sm:left-2.5 flex items-center gap-1.5 z-10">
+        <div className="absolute top-2 left-2 flex items-center gap-1.5 z-10">
           {story.status !== 'published' ? (
-            <div className="px-2 sm:px-2.5 py-1 rounded-md text-[10px] font-semibold uppercase tracking-wider backdrop-blur-md bg-amber-500/90 text-slate-950">
+            <div className="px-2 py-1 rounded-md text-[11px] font-semibold backdrop-blur-md bg-amber-500/95 text-slate-950">
               {story.status === 'pending' ? 'Under Review' : story.status}
             </div>
           ) : story.visibility === 'private' ? (
-            <div className="px-2 py-0.5 rounded-md text-[10px] font-semibold backdrop-blur-md bg-slate-900/90 text-slate-300 border border-slate-700 flex items-center gap-1">
-              <Lock className="w-2.5 h-2.5 text-amber-400" />
+            <div className="px-2 py-0.5 rounded-md text-[11px] font-semibold backdrop-blur-md bg-slate-900/90 text-slate-200 border border-slate-700 flex items-center gap-1">
+              <Lock className="w-3 h-3 text-amber-400" />
               <span>Private</span>
             </div>
           ) : null}
@@ -111,44 +111,43 @@ export const StoryCard: React.FC<StoryCardProps> = ({ story, onSelectStory }) =>
       </div>
 
       {/* Story Metadata Details */}
-      <div className="p-3.5 sm:p-4 flex flex-col flex-1 justify-between gap-2.5 sm:gap-3">
-        <div>
-          <h3 className="font-serif-heading text-sm sm:text-base font-semibold text-slate-100 group-hover:text-amber-300 transition-colors line-clamp-1">
+      <div className="p-3 sm:p-4 flex flex-col flex-1 justify-between gap-2.5">
+        <div className="space-y-1">
+          <h3 className="font-serif-heading text-sm sm:text-base font-semibold text-slate-100 group-hover:text-amber-300 transition-colors line-clamp-2 leading-snug">
             {story.title}
           </h3>
 
           {/* Author attribution */}
-          <div className="mt-1 flex items-center gap-1.5 text-xs text-slate-400">
-            <span className="text-[11px]">By</span>
+          <div className="flex items-center gap-1 text-xs text-slate-400">
+            <span className="shrink-0">By</span>
             <button
               type="button"
               onClick={handleAuthorClick}
-              className="text-amber-400 hover:text-amber-300 hover:underline font-medium truncate max-w-[140px] sm:max-w-[180px] text-left text-xs"
+              className="text-amber-400 hover:text-amber-300 hover:underline font-medium truncate text-left text-xs py-0.5"
               title={`View ${story.author}'s Profile`}
             >
               {story.author}
             </button>
           </div>
 
-          {/* Genre Badges */}
-          <div className="flex flex-wrap items-center gap-1.5 mt-2">
-            <span className="px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-medium bg-slate-800/80 text-slate-300 border border-slate-700/60">
-              {story.genre}
-            </span>
+          {/* Clean unboxed genre metadata */}
+          <div className="flex items-center gap-1.5 text-xs text-slate-400 truncate pt-0.5">
+            <span className="truncate">{story.genre}</span>
             {story.secondaryGenre && (
-              <span className="px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-medium bg-slate-800/50 text-slate-400 border border-slate-700/40">
-                {story.secondaryGenre}
-              </span>
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="truncate">{story.secondaryGenre}</span>
+              </>
             )}
           </div>
         </div>
 
-        {/* Stats and Action strip */}
-        <div className="flex items-center justify-between text-xs text-slate-400 pt-2 border-t border-slate-800/60">
-          <div className="flex items-center gap-3">
+        {/* Stats and PDF indicator */}
+        <div className="flex items-center justify-between text-xs text-slate-400 pt-2 border-t border-slate-800/70 tabular-nums">
+          <div className="flex items-center gap-2.5 sm:gap-3">
             <div className="flex items-center gap-1" title={`${story.views.toLocaleString()} views`}>
-              <Eye className="w-3.5 h-3.5 text-slate-400" />
-              <span className="text-[11px] sm:text-xs">{formatCount(story.views)}</span>
+              <Eye className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <span className="text-xs">{formatCount(story.views)}</span>
             </div>
 
             <button
@@ -156,19 +155,20 @@ export const StoryCard: React.FC<StoryCardProps> = ({ story, onSelectStory }) =>
                 e.stopPropagation();
                 toggleLike(story.id);
               }}
-              className={`flex items-center gap-1 transition-colors hover:text-rose-400 p-0.5 ${
+              className={`flex items-center gap-1 transition-colors hover:text-rose-400 py-1 ${
                 liked ? 'text-rose-400 font-medium' : 'text-slate-400'
               }`}
+              aria-label={`Like story (${story.likes})`}
               title={`${story.likes.toLocaleString()} likes`}
             >
-              <Heart className={`w-3.5 h-3.5 ${liked ? 'fill-rose-400' : ''}`} />
-              <span className="text-[11px] sm:text-xs">{formatCount(story.likes)}</span>
+              <Heart className={`w-3.5 h-3.5 shrink-0 ${liked ? 'fill-rose-400' : ''}`} />
+              <span className="text-xs">{formatCount(story.likes)}</span>
             </button>
           </div>
 
-          <div className="flex items-center gap-1 text-slate-400" title="PDF format available">
-            <FileText className="w-3.5 h-3.5 text-amber-400/80" />
-            <span className="font-medium text-[10px] sm:text-[11px] tracking-wide text-amber-200/80">PDF</span>
+          <div className="flex items-center gap-1 text-amber-300/90" title="PDF format available">
+            <FileText className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <span className="font-semibold text-[11px] tracking-wide">PDF</span>
           </div>
         </div>
       </div>

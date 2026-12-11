@@ -427,7 +427,7 @@ export const AuthModal: React.FC = () => {
                         type="button"
                         onClick={handleGoogleSignIn}
                         disabled={isGoogleLoading || isSubmitting}
-                        className="w-full py-2.5 px-4 bg-slate-900/90 hover:bg-slate-800/95 border border-white/[0.08] hover:border-amber-500/40 text-slate-200 text-xs font-semibold rounded-xl transition-all flex items-center justify-center gap-2.5 shadow-sm disabled:opacity-60 cursor-pointer group"
+                        className="w-full py-2.5 px-4 min-h-[46px] sm:min-h-[42px] bg-slate-900/90 hover:bg-slate-800/95 border border-white/[0.08] hover:border-amber-500/40 text-slate-200 text-sm sm:text-xs font-semibold rounded-xl transition-all flex items-center justify-center gap-2.5 shadow-sm disabled:opacity-60 cursor-pointer group"
                       >
                         {isGoogleLoading ? (
                           <Loader2 className="w-4 h-4 animate-spin text-amber-400" />
@@ -479,7 +479,7 @@ export const AuthModal: React.FC = () => {
                           setFormError(null);
                           setAuthModalMode('login');
                         }}
-                        className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                        className={`flex-1 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-sm sm:text-xs font-semibold rounded-lg transition-all cursor-pointer ${
                           authModalMode === 'login'
                             ? 'bg-amber-500 text-slate-950 shadow-sm'
                             : 'text-slate-400 hover:text-slate-200'
@@ -493,7 +493,7 @@ export const AuthModal: React.FC = () => {
                           setFormError(null);
                           setAuthModalMode('signup');
                         }}
-                        className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                        className={`flex-1 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-sm sm:text-xs font-semibold rounded-lg transition-all cursor-pointer ${
                           authModalMode === 'signup'
                             ? 'bg-amber-500 text-slate-950 shadow-sm'
                             : 'text-slate-400 hover:text-slate-200'
@@ -625,7 +625,7 @@ export const AuthModal: React.FC = () => {
                       {/* Signup Full Name */}
                       {authModalMode === 'signup' && (
                         <div>
-                          <label className="block text-xs font-medium text-slate-300 mb-1">
+                          <label className="block text-xs font-medium text-slate-300 mb-1.5">
                             Full Name
                           </label>
                           <div className="relative">
@@ -636,7 +636,7 @@ export const AuthModal: React.FC = () => {
                               placeholder="Jane Doe"
                               value={name}
                               onChange={(e) => setName(e.target.value)}
-                              className="w-full bg-[#0b111e] border border-slate-700/80 rounded-xl pl-10 pr-4 py-2.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30 transition-all"
+                              className="w-full bg-[#0b111e] border border-slate-700/80 rounded-xl pl-10 pr-4 py-2.5 min-h-[46px] sm:min-h-[42px] text-base sm:text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30 transition-all"
                             />
                           </div>
                         </div>
@@ -644,7 +644,7 @@ export const AuthModal: React.FC = () => {
 
                       {/* Email Address */}
                       <div>
-                        <label className="block text-xs font-medium text-slate-300 mb-1">
+                        <label className="block text-xs font-medium text-slate-300 mb-1.5">
                           Email Address
                         </label>
                         <div className="relative">
@@ -656,7 +656,7 @@ export const AuthModal: React.FC = () => {
                             placeholder="you@example.com"
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
-                            className="w-full bg-[#0b111e] border border-slate-700/80 rounded-xl pl-10 pr-4 py-2.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30 transition-all"
+                            className="w-full bg-[#0b111e] border border-slate-700/80 rounded-xl pl-10 pr-4 py-2.5 min-h-[46px] sm:min-h-[42px] text-base sm:text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30 transition-all"
                           />
                         </div>
                       </div>
@@ -664,7 +664,7 @@ export const AuthModal: React.FC = () => {
                       {/* Password */}
                       {authModalMode !== 'forgot' && (
                         <div>
-                          <div className="flex items-center justify-between mb-1">
+                          <div className="flex items-center justify-between mb-1.5">
                             <label className="text-xs font-medium text-slate-300">Password</label>
                             {authModalMode === 'login' && (
                               <button
@@ -673,7 +673,7 @@ export const AuthModal: React.FC = () => {
                                   setFormError(null);
                                   setAuthModalMode('forgot');
                                 }}
-                                className="text-[11px] text-amber-400 hover:text-amber-300 hover:underline transition-colors cursor-pointer"
+                                className="text-xs sm:text-[11px] text-amber-400 hover:text-amber-300 hover:underline py-0.5 transition-colors cursor-pointer"
                               >
                                 Forgot password?
                               </button>
@@ -687,18 +687,18 @@ export const AuthModal: React.FC = () => {
                               placeholder="••••••••"
                               value={password}
                               onChange={(e) => setPassword(e.target.value)}
-                              className="w-full bg-[#0b111e] border border-slate-700/80 rounded-xl pl-10 pr-10 py-2.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30 transition-all"
+                              className="w-full bg-[#0b111e] border border-slate-700/80 rounded-xl pl-10 pr-11 py-2.5 min-h-[46px] sm:min-h-[42px] text-base sm:text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30 transition-all"
                             />
                             <button
                               type="button"
                               onClick={() => setShowPassword(!showPassword)}
-                              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 p-1 transition-colors cursor-pointer"
+                              className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 min-w-[38px] min-h-[38px] flex items-center justify-center transition-colors cursor-pointer"
                               aria-label={showPassword ? 'Hide password' : 'Show password'}
                             >
                               {showPassword ? (
-                                <EyeOff className="w-3.5 h-3.5" />
+                                <EyeOff className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                               ) : (
-                                <Eye className="w-3.5 h-3.5" />
+                                <Eye className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                               )}
                             </button>
                           </div>
@@ -709,7 +709,7 @@ export const AuthModal: React.FC = () => {
                       {authModalMode === 'signup' && (
                         <>
                           <div>
-                            <label className="block text-xs font-medium text-slate-300 mb-1">
+                            <label className="block text-xs font-medium text-slate-300 mb-1.5">
                               Confirm Password
                             </label>
                             <div className="relative">
@@ -720,34 +720,34 @@ export const AuthModal: React.FC = () => {
                                 placeholder="••••••••"
                                 value={confirmPassword}
                                 onChange={(e) => setConfirmPassword(e.target.value)}
-                                className="w-full bg-[#0b111e] border border-slate-700/80 rounded-xl pl-10 pr-10 py-2.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30 transition-all"
+                                className="w-full bg-[#0b111e] border border-slate-700/80 rounded-xl pl-10 pr-11 py-2.5 min-h-[46px] sm:min-h-[42px] text-base sm:text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30 transition-all"
                               />
                               <button
                                 type="button"
                                 onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 p-1 transition-colors cursor-pointer"
+                                className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 min-w-[38px] min-h-[38px] flex items-center justify-center transition-colors cursor-pointer"
                                 aria-label={
                                   showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'
                                 }
                               >
                                 {showConfirmPassword ? (
-                                  <EyeOff className="w-3.5 h-3.5" />
+                                  <EyeOff className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                                 ) : (
-                                  <Eye className="w-3.5 h-3.5" />
+                                  <Eye className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                                 )}
                               </button>
                             </div>
                           </div>
 
                           <div>
-                            <label className="block text-xs font-medium text-slate-300 mb-1">
+                            <label className="block text-xs font-medium text-slate-300 mb-1.5">
                               Account Purpose
                             </label>
                             <div className="grid grid-cols-2 gap-2 text-xs">
                               <button
                                 type="button"
                                 onClick={() => setRole('reader')}
-                                className={`p-2.5 rounded-xl border text-center font-medium transition-all flex items-center justify-center gap-2 cursor-pointer ${
+                                className={`p-2.5 min-h-[44px] rounded-xl border text-center font-medium transition-all flex items-center justify-center gap-2 cursor-pointer ${
                                   role === 'reader'
                                     ? 'bg-amber-500/20 border-amber-500 text-amber-300 shadow-sm'
                                     : 'bg-slate-900/80 border-slate-700 text-slate-400 hover:bg-slate-800'
@@ -759,7 +759,7 @@ export const AuthModal: React.FC = () => {
                               <button
                                 type="button"
                                 onClick={() => setRole('author')}
-                                className={`p-2.5 rounded-xl border text-center font-medium transition-all flex items-center justify-center gap-2 cursor-pointer ${
+                                className={`p-2.5 min-h-[44px] rounded-xl border text-center font-medium transition-all flex items-center justify-center gap-2 cursor-pointer ${
                                   role === 'author'
                                     ? 'bg-amber-500/20 border-amber-500 text-amber-300 shadow-sm'
                                     : 'bg-slate-900/80 border-slate-700 text-slate-400 hover:bg-slate-800'
@@ -777,7 +777,7 @@ export const AuthModal: React.FC = () => {
                       <button
                         type="submit"
                         disabled={isSubmitting || isGoogleLoading}
-                        className="w-full mt-2 py-3 px-4 bg-amber-500 hover:bg-amber-400 active:scale-[0.99] text-slate-950 font-bold text-xs sm:text-sm rounded-xl transition-all shadow-md shadow-amber-500/20 flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
+                        className="w-full mt-2 py-3 px-4 min-h-[48px] sm:min-h-[44px] bg-amber-500 hover:bg-amber-400 active:scale-[0.99] text-slate-950 font-bold text-sm rounded-xl transition-all shadow-md shadow-amber-500/20 flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
                       >
                         {isSubmitting ? (
                           <>

@@ -308,10 +308,12 @@ const AppContent: React.FC = () => {
       {/* Immersive Sunset & Lantern Reading Atmosphere Background */}
       <AppBackground isReadingPage={isReadingPage} />
 
-      {/* Global Navigation Bar */}
-      <div className="relative z-30">
-        <Navbar currentRoute={currentRoute} navigate={navigate} />
-      </div>
+      {/* Global Navigation Bar (hidden on distraction-free Story & PDF reading routes) */}
+      {!isReadingPage && (
+        <div className="relative z-30">
+          <Navbar currentRoute={currentRoute} navigate={navigate} />
+        </div>
+      )}
 
       {/* Main Content Viewport */}
       <main className="relative z-10 flex-1 w-full">{renderCurrentPage()}</main>
