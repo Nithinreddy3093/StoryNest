@@ -26,7 +26,7 @@ interface HomeProps {
 }
 
 export const Home: React.FC<HomeProps> = ({ navigate, onOpenHowItWorks }) => {
-  const { stories, currentUser, isFollowingUser } = useApp();
+  const { stories, storiesLoading, currentUser, isFollowingUser } = useApp();
 
   const publishedStories = stories.filter((s) => {
     if (s.status !== 'published') return false;
@@ -146,7 +146,23 @@ export const Home: React.FC<HomeProps> = ({ navigate, onOpenHowItWorks }) => {
         </div>
 
         {/* Featured Stories Grid */}
-        {featuredStories.length > 0 ? (
+        {storiesLoading && featuredStories.length === 0 ? (
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-5" aria-label="Loading stories">
+            {Array.from({ length: 5 }).map((_, i) => (
+              <div
+                key={i}
+                className="rounded-2xl overflow-hidden bg-[#0b111e]/80 border border-slate-800/80 animate-pulse"
+              >
+                <div className="aspect-[3/4] bg-slate-800/70" />
+                <div className="p-3 sm:p-4 space-y-2.5">
+                  <div className="h-4 bg-slate-800 rounded w-4/5" />
+                  <div className="h-3 bg-slate-800/80 rounded w-1/2" />
+                  <div className="h-3 bg-slate-800/60 rounded w-2/3" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : featuredStories.length > 0 ? (
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-5">
             {featuredStories.map((story) => (
               <StoryCard

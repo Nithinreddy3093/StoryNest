@@ -9,7 +9,7 @@ interface TopReadsPageProps {
 }
 
 export const TopReadsPage: React.FC<TopReadsPageProps> = ({ navigate }) => {
-  const { stories, isBookmarked, toggleBookmark, isLiked, toggleLike } = useApp();
+  const { stories, storiesLoading, isBookmarked, toggleBookmark, isLiked, toggleLike } = useApp();
   const [timeFilter, setTimeFilter] = useState<'all' | 'month' | 'week' | 'today'>('all');
 
   const formatCount = (num: number): string => {
@@ -19,13 +19,29 @@ export const TopReadsPage: React.FC<TopReadsPageProps> = ({ navigate }) => {
     return num.toString();
   };
 
-  // Rank stories based on views and likes
+  // Rank stories based on views, likes, and selected time window
   const rankedStories = useMemo(() => {
-    const published = stories.filter((s) => s.status === 'published');
+    const now = Date.now();
+    const maxAgeMs =
+      timeFilter === 'today'
+        ? 24 * 60 * 60 * 1000
+        : timeFilter === 'week'
+        ? 7 * 24 * 60 * 60 * 1000
+        : timeFilter === 'month'
+        ? 30 * 24 * 60 * 60 * 1000
+        : Infinity;
+
+    const published = stories.filter((s) => {
+      if (s.status !== 'published') return false;
+      if (maxAgeMs === Infinity) return true;
+      const ts = new Date(s.updatedAt || s.createdAt).getTime();
+      return !Number.isNaN(ts) && now - ts <= maxAgeMs;
+    });
+
     return [...published]
       .sort((a, b) => {
-        const scoreA = a.views + a.likes * 3;
-        const scoreB = b.views + b.likes * 3;
+        const scoreA = (a.views || 0) + (a.likes || 0) * 3;
+        const scoreB = (b.views || 0) + (b.likes || 0) * 3;
         return scoreB - scoreA;
       })
       .slice(0, 10);
@@ -177,8 +193,33 @@ export const TopReadsPage: React.FC<TopReadsPageProps> = ({ navigate }) => {
         </div>
       </div>
 
-      {/* 2-Column Ranked Grid (Screenshot #4 layout: Left #1-#5, Right #6-#10) */}
-      {rankedStories.length > 0 ? (
+      {/* 2-Column Ranked Grid (Left #1-#5, Right #6-#10) */}
+      {storiesLoading && stories.length === 0 ? (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-16" aria-label="Loading top reads">
+          {[0, 1].map((col) => (
+            <div key={col} className="space-y-4">
+              <div className="h-4 w-24 bg-slate-800 rounded animate-pulse" />
+              {Array.from({ length: 5 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="flex gap-4 p-4 rounded-xl bg-[#0b111e] border border-slate-800/80 animate-pulse"
+                >
+                  <div className="w-8 flex items-center justify-center">
+                    <div className="w-5 h-6 bg-slate-800 rounded" />
+                  </div>
+                  <div className="w-20 sm:w-24 aspect-[3/4] rounded-lg bg-slate-800/70 shrink-0" />
+                  <div className="flex-1 space-y-2.5 py-1">
+                    <div className="h-4 bg-slate-800 rounded w-3/4" />
+                    <div className="h-3 bg-slate-800/80 rounded w-1/3" />
+                    <div className="h-3 bg-slate-800/60 rounded w-full" />
+                    <div className="h-3 bg-slate-800/60 rounded w-2/3" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      ) : rankedStories.length > 0 ? (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-16">
           {/* Left Column (#1 to #5) */}
           <div className="space-y-4">

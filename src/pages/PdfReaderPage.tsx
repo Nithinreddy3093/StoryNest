@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '../context/AppContext';
 import { Story, User } from '../types';
 import { ContinuousPdfViewer } from '../components/ContinuousPdfViewer';
@@ -27,15 +27,18 @@ export const PdfReaderPage: React.FC<PdfReaderPageProps> = ({ storyId, navigate 
   });
   const [authorUser, setAuthorUser] = useState<User | null>(null);
   const [isFetchingStory, setIsFetchingStory] = useState<boolean>(!story);
+  const storiesRef = useRef(stories);
+  storiesRef.current = stories;
 
-  // Fetch story if not in context
+  // Fetch story once per storyId if not in context
   useEffect(() => {
     let isMounted = true;
     const fetchStoryDoc = async () => {
-      const cached = stories.find((s) => s.id === storyId);
+      const cached = storiesRef.current.find((s) => s.id === storyId);
       if (cached) {
         setStory(cached);
         setIsFetchingStory(false);
+        recordView(cached.id);
         getUserByIdOrPenName(cached.authorId || cached.author).then((u) => {
           if (isMounted) setAuthorUser(u);
         });
@@ -70,7 +73,16 @@ export const PdfReaderPage: React.FC<PdfReaderPageProps> = ({ storyId, navigate 
     return () => {
       isMounted = false;
     };
-  }, [storyId]);
+  }, [storyId, recordView, getUserByIdOrPenName]);
+
+  // Keep story metadata in sync if Firestore updates it
+  useEffect(() => {
+    const updated = stories.find((s) => s.id === storyId);
+    if (updated) {
+      setStory(updated);
+      setIsFetchingStory(false);
+    }
+  }, [stories, storyId]);
 
   if (isFetchingStory) {
     return (

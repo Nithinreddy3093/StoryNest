@@ -11,7 +11,7 @@ interface StoriesPageProps {
 }
 
 export const StoriesPage: React.FC<StoriesPageProps> = ({ navigate, initialGenre }) => {
-  const { stories, searchQuery, setSearchQuery, currentUser, isFollowingUser } = useApp();
+  const { stories, storiesLoading, searchQuery, setSearchQuery, currentUser, isFollowingUser } = useApp();
 
   const [selectedGenre, setSelectedGenre] = useState<string>(initialGenre || 'All');
   const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'most-read' | 'most-liked' | 'a-z'>('newest');
@@ -195,7 +195,23 @@ export const StoriesPage: React.FC<StoriesPageProps> = ({ navigate, initialGenre
       </div>
 
       {/* Stories Grid */}
-      {paginatedStories.length > 0 ? (
+      {storiesLoading && stories.length === 0 ? (
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-5" aria-label="Loading stories">
+          {Array.from({ length: 10 }).map((_, i) => (
+            <div
+              key={i}
+              className="rounded-2xl overflow-hidden bg-[#0b111e]/80 border border-slate-800/80 animate-pulse"
+            >
+              <div className="aspect-[3/4] bg-slate-800/70" />
+              <div className="p-3 sm:p-4 space-y-2.5">
+                <div className="h-4 bg-slate-800 rounded w-4/5" />
+                <div className="h-3 bg-slate-800/80 rounded w-1/2" />
+                <div className="h-3 bg-slate-800/60 rounded w-2/3" />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : paginatedStories.length > 0 ? (
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-5">
           {paginatedStories.map((story) => (
             <StoryCard

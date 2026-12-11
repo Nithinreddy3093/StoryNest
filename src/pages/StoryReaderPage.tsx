@@ -1,11 +1,16 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { useApp } from '../context/AppContext';
 import { Story, Chapter, ReaderTheme, User } from '../types';
 import { downloadStoryPdfFile } from '../utils/pdfStorage';
-import { ReportModal } from '../components/ReportModal';
-import { PdfViewerModal } from '../components/PdfViewerModal';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
+
+const ReportModal = lazy(() =>
+  import('../components/ReportModal').then((m) => ({ default: m.ReportModal }))
+);
+const PdfViewerModal = lazy(() =>
+  import('../components/PdfViewerModal').then((m) => ({ default: m.PdfViewerModal }))
+);
 import {
   ArrowLeft,
   Bookmark,
@@ -68,6 +73,7 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
     getFollowStatus,
     reflections,
     reflectionsLoading,
+    subscribeToStoryReflections,
     addReflection,
     deleteReflection,
     toggleLikeReflection,
@@ -151,15 +157,26 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
   const readerContentRef = useRef<HTMLDivElement>(null);
   const [scrollProgress, setScrollProgress] = useState<number>(0);
 
-  // Fetch story doc if not already present in memory
+  const storiesRef = useRef(stories);
+  storiesRef.current = stories;
+
+  // Subscribe to reflections only for this story while reading
+  useEffect(() => {
+    subscribeToStoryReflections(storyId);
+    return () => {
+      subscribeToStoryReflections(null);
+    };
+  }, [storyId, subscribeToStoryReflections]);
+
+  // Fetch story once per storyId (without re-running when views/likes update in stories[])
   useEffect(() => {
     let isMounted = true;
     const loadStory = async () => {
-      // Check in-memory context first
-      const existing = stories.find((s) => s.id === storyId);
+      const existing = storiesRef.current.find((s) => s.id === storyId);
       if (existing) {
         setStory(existing);
         setIsFetchingStory(false);
+        setFetchError(null);
         recordView(existing.id);
         getUserByIdOrPenName(existing.authorId || existing.author).then((u) => {
           if (isMounted) setAuthorUser(u);
@@ -167,7 +184,7 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
         return;
       }
 
-      // If not in context, fetch from Firestore directly
+      // If not yet in context, fetch directly from Firestore
       try {
         setIsFetchingStory(true);
         setFetchError(null);
@@ -199,7 +216,16 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [storyId, stories]);
+  }, [storyId, recordView, getUserByIdOrPenName]);
+
+  // Lightweight live sync when stories collection updates (likes, views, edits)
+  useEffect(() => {
+    const updated = stories.find((s) => s.id === storyId);
+    if (updated) {
+      setStory(updated);
+      setIsFetchingStory(false);
+    }
+  }, [stories, storyId]);
 
   // Set initial chapter if requested
   useEffect(() => {
@@ -1616,19 +1642,34 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
         )}
       </AnimatePresence>
 
-      {/* Report Story Modal */}
-      <ReportModal
-        story={story}
-        isOpen={showReportModal}
-        onClose={() => setShowReportModal(false)}
-      />
+      {/* Report Story Modal (lazy-loaded only when opened) */}
+      {showReportModal && (
+        <Suspense fallback={null}>
+          <ReportModal
+            story={story}
+            isOpen={showReportModal}
+            onClose={() => setShowReportModal(false)}
+          />
+        </Suspense>
+      )}
 
-      {/* PDF E-Reader Modal */}
-      <PdfViewerModal
-        story={story}
-        isOpen={showPdfModal}
-        onClose={() => setShowPdfModal(false)}
-      />
+      {/* PDF E-Reader Modal (lazy-loaded only when opened) */}
+      {showPdfModal && (
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-50 bg-[#070b14]/90 flex flex-col items-center justify-center gap-3">
+              <Loader2 className="w-8 h-8 text-amber-400 animate-spin" />
+              <p className="text-sm text-slate-300 font-medium">Opening PDF Viewer...</p>
+            </div>
+          }
+        >
+          <PdfViewerModal
+            story={story}
+            isOpen={showPdfModal}
+            onClose={() => setShowPdfModal(false)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

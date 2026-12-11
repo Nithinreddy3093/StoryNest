@@ -1,8 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
 import { Story } from '../types';
-import { getLocalPdfData, downloadStoryPdfFile } from '../utils/pdfStorage';
-import { generateStoryPdfUint8Array } from '../utils/pdfGenerator';
+import { getLocalPdfData, storePdfLocally, downloadStoryPdfFile } from '../utils/pdfStorage';
 import { ensurePdfWorker } from '../utils/pdfWorkerInit';
 import {
   ArrowLeft,
@@ -406,16 +405,50 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
         console.warn('Local PDF cache read notice:', localErr);
       }
 
-      // 2. Remote non-blob URL
+      // 2. Remote non-blob URL (with 8s timeout protection + IndexedDB caching for instant re-opens)
       if (!loadedDoc && story.pdfUrl && !story.pdfUrl.startsWith('blob:')) {
         try {
-          const loadingTask = pdfjsLib.getDocument({
-            url: story.pdfUrl,
-            withCredentials: false,
-          });
-          const docLoaded = await loadingTask.promise;
-          if (docLoaded && docLoaded.numPages > 0) {
-            loadedDoc = docLoaded;
+          const controller = new AbortController();
+          const fetchTimer = window.setTimeout(() => controller.abort(), 8000);
+          try {
+            const response = await fetch(story.pdfUrl, { signal: controller.signal });
+            window.clearTimeout(fetchTimer);
+            if (response.ok) {
+              const arrayBuf = await response.arrayBuffer();
+              if (arrayBuf.byteLength > 0) {
+                const loadingTask = pdfjsLib.getDocument({
+                  data: new Uint8Array(arrayBuf.slice(0)),
+                });
+                const docLoaded = await loadingTask.promise;
+                if (docLoaded && docLoaded.numPages > 0) {
+                  loadedDoc = docLoaded;
+                  // Cache locally in background so reopening this PDF is instant
+                  storePdfLocally(
+                    story.id,
+                    new Blob([arrayBuf], { type: 'application/pdf' }),
+                    story.pdfFileName || `${story.title || 'story'}.pdf`
+                  ).catch(() => {});
+                }
+              }
+            }
+          } catch {
+            window.clearTimeout(fetchTimer);
+            // Fallback to pdf.js direct URL loader with 8s timeout (handles CORS cases)
+            const loadingTask = pdfjsLib.getDocument({
+              url: story.pdfUrl,
+              withCredentials: false,
+            });
+            const docLoaded = await Promise.race([
+              loadingTask.promise,
+              new Promise<null>((resolve) => setTimeout(() => resolve(null), 8000)),
+            ]);
+            if (docLoaded && docLoaded.numPages > 0) {
+              loadedDoc = docLoaded;
+            } else {
+              try {
+                loadingTask.destroy();
+              } catch {}
+            }
           }
         } catch (urlErr) {
           console.warn('Remote story.pdfUrl load notice:', urlErr);
@@ -438,9 +471,10 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
         }
       }
 
-      // 4. Synthesize pristine StoryNest PDF on the fly
+      // 4. Synthesize pristine StoryNest PDF on the fly (lazy-loaded jsPDF)
       if (!loadedDoc) {
         try {
+          const { generateStoryPdfUint8Array } = await import('../utils/pdfGenerator');
           const generatedBytes = generateStoryPdfUint8Array(story);
           const loadingTask = pdfjsLib.getDocument({
             data: generatedBytes,

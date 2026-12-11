@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   collection,
   doc,
@@ -11,6 +11,8 @@ import {
   query,
   where,
   writeBatch,
+  limit,
+  increment,
 } from 'firebase/firestore';
 import {
   auth,
@@ -153,6 +155,7 @@ interface AppContextType {
   // Reader Reflections & Comments
   reflections: StoryReflection[];
   reflectionsLoading: boolean;
+  subscribeToStoryReflections: (storyId: string | null) => void;
   addReflection: (storyId: string, content: string, guestName?: string) => Promise<StoryReflection | null>;
   deleteReflection: (reflectionId: string) => Promise<boolean>;
   toggleLikeReflection: (reflectionId: string) => Promise<boolean>;
@@ -182,23 +185,75 @@ interface AppContextType {
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
+const STORIES_CACHE_KEY = 'storynest_stories_fast_cache_v1';
+const SERIES_CACHE_KEY = 'storynest_series_fast_cache_v1';
+const USER_CACHE_TTL_MS = 5 * 60 * 1000;
+
+function readCachedArray<T>(key: string): T[] {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeCachedStories(items: Story[]) {
+  try {
+    const lightweight = items.slice(0, 40).map((s) => {
+      const { extractedText: _omit, ...rest } = s;
+      return rest;
+    });
+    const serialized = JSON.stringify(lightweight);
+    if (serialized.length < 1_500_000) {
+      localStorage.setItem(STORIES_CACHE_KEY, serialized);
+    }
+  } catch {
+    // Ignore storage quota or private mode errors
+  }
+}
+
+function writeCachedSeries(items: Series[]) {
+  try {
+    const serialized = JSON.stringify(items.slice(0, 40));
+    if (serialized.length < 400_000) {
+      localStorage.setItem(SERIES_CACHE_KEY, serialized);
+    }
+  } catch {
+    // Ignore storage quota or private mode errors
+  }
+}
+
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   // Auth state
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
 
+  // Instant fast-start hydration from last Firestore snapshot (overwritten by live listener)
+  const initialCachedStories = useMemo(() => readCachedArray<Story>(STORIES_CACHE_KEY), []);
+  const initialCachedSeries = useMemo(() => readCachedArray<Series>(SERIES_CACHE_KEY), []);
+
   // Core collections state - ZERO mock data, purely from Firestore
-  const [stories, setStories] = useState<Story[]>([]);
-  const [storiesLoading, setStoriesLoading] = useState(true);
-  const [series, setSeries] = useState<Series[]>([]);
-  const [seriesLoading, setSeriesLoading] = useState(true);
+  const [stories, setStories] = useState<Story[]>(initialCachedStories);
+  const [storiesLoading, setStoriesLoading] = useState(initialCachedStories.length === 0);
+  const [series, setSeries] = useState<Series[]>(initialCachedSeries);
+  const [seriesLoading, setSeriesLoading] = useState(initialCachedSeries.length === 0);
   const [reflections, setReflections] = useState<StoryReflection[]>([]);
-  const [reflectionsLoading, setReflectionsLoading] = useState(true);
+  const [reflectionsLoading, setReflectionsLoading] = useState(false);
+  const [activeReflectionStoryId, setActiveReflectionStoryId] = useState<string | null>(null);
   const [follows, setFollows] = useState<FollowRelation[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [reports, setReports] = useState<StoryReport[]>([]);
   const [contactMessages, setContactMessages] = useState<ContactSubmission[]>([]);
+
+  // Stable refs & user lookup cache to prevent redundant Firestore reads and spinner loops
+  const currentUserRef = useRef<User | null>(currentUser);
+  currentUserRef.current = currentUser;
+  const userCacheRef = useRef<Map<string, { user: User | null; ts: number }>>(new Map());
+  const userInFlightRef = useRef<Map<string, Promise<User | null>>>(new Map());
 
   // UI state
   const [searchQuery, setSearchQuery] = useState('');
@@ -208,18 +263,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [authErrorMessage, setAuthErrorMessage] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
+  const subscribeToStoryReflections = useCallback((storyId: string | null) => {
+    setActiveReflectionStoryId(storyId);
+  }, []);
+
   // Toast Helper
-  const addToast = (message: string, type: ToastMessage['type'] = 'info') => {
+  const removeToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const addToast = useCallback((message: string, type: ToastMessage['type'] = 'info') => {
     const id = Date.now().toString() + Math.random().toString(36).substring(2, 6);
     setToasts((prev) => [...prev, { id, message, type }]);
     setTimeout(() => {
       removeToast(id);
     }, 4000);
-  };
-
-  const removeToast = (id: string) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id));
-  };
+  }, [removeToast]);
 
   // Helper: derive clean and unique username from email or display name
   const generateUniqueUsername = async (nameOrEmail: string, excludeUid?: string): Promise<string> => {
@@ -347,12 +406,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => unsubscribe();
   }, []);
 
-  // 2. Real-time stories listener from Firestore
+  // 2. Real-time stories listener from Firestore (bounded for speed & quota efficiency)
   useEffect(() => {
-    setStoriesLoading(true);
-    const storiesRef = collection(db, 'stories');
+    const storiesQuery = query(collection(db, 'stories'), limit(100));
     const unsubscribe = onSnapshot(
-      storiesRef,
+      storiesQuery,
       (snapshot) => {
         const loadedStories: Story[] = [];
         snapshot.forEach((docSnap) => {
@@ -366,6 +424,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         });
         setStories(loadedStories);
         setStoriesLoading(false);
+        writeCachedStories(loadedStories);
       },
       (err) => {
         console.warn('Stories listener error:', err);
@@ -376,12 +435,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => unsubscribe();
   }, []);
 
-  // 2b. Real-time series listener from Firestore
+  // 2b. Real-time series listener from Firestore (bounded)
   useEffect(() => {
-    setSeriesLoading(true);
-    const seriesRef = collection(db, 'series');
+    const seriesQuery = query(collection(db, 'series'), limit(60));
     const unsubscribe = onSnapshot(
-      seriesRef,
+      seriesQuery,
       (snapshot) => {
         const loadedSeries: Series[] = [];
         snapshot.forEach((docSnap) => {
@@ -394,6 +452,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         });
         setSeries(loadedSeries);
         setSeriesLoading(false);
+        writeCachedSeries(loadedSeries);
       },
       (err) => {
         console.warn('Series listener error:', err);
@@ -404,11 +463,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => unsubscribe();
   }, []);
 
-  // 3. Real-time follows listener from Firestore
+  // 3. Real-time follows listener from Firestore (bounded)
   useEffect(() => {
-    const followsRef = collection(db, 'follows');
+    const followsQuery = query(collection(db, 'follows'), limit(300));
     const unsubscribe = onSnapshot(
-      followsRef,
+      followsQuery,
       (snapshot) => {
         const loadedFollows: FollowRelation[] = [];
         snapshot.forEach((docSnap) => {
@@ -424,7 +483,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => unsubscribe();
   }, []);
 
-  // 4. Real-time notifications listener for currentUser
+  // 4. Real-time notifications listener for currentUser (bounded)
   useEffect(() => {
     if (!currentUser || !auth.currentUser) {
       setNotifications([]);
@@ -433,7 +492,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     try {
       const notifsRef = collection(db, 'notifications');
-      const q = query(notifsRef, where('recipientId', '==', currentUser.id));
+      const q = query(notifsRef, where('recipientId', '==', currentUser.id), limit(50));
       const unsub = onSnapshot(
         q,
         (snap) => {
@@ -506,12 +565,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => unsubscribe();
   }, [authReady, firebaseUser, currentUser?.role]);
 
-  // 7. Real-time Reader Reflections listener from Firestore
+  // 7. On-demand Reader Reflections listener (only active when reading a story)
   useEffect(() => {
+    if (!activeReflectionStoryId) {
+      setReflectionsLoading(false);
+      return;
+    }
+
     setReflectionsLoading(true);
-    const reflectionsRef = collection(db, 'reflections');
+    const reflectionsQuery = query(
+      collection(db, 'reflections'),
+      where('storyId', '==', activeReflectionStoryId),
+      limit(100)
+    );
     const unsubscribe = onSnapshot(
-      reflectionsRef,
+      reflectionsQuery,
       (snapshot) => {
         const loadedReflections: StoryReflection[] = [];
         snapshot.forEach((docSnap) => {
@@ -537,7 +605,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
 
     return () => unsubscribe();
-  }, []);
+  }, [activeReflectionStoryId]);
 
   // Auth Methods
   const signInWithGoogle = async (): Promise<AuthResult> => {
@@ -1049,6 +1117,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
     setCurrentUser(updated);
 
+    // Keep cached profile lookups fresh after updates
+    const nowTs = Date.now();
+    const cacheKeys = [updated.id, updated.username, updated.penName, updated.name]
+      .filter((v): v is string => Boolean(v))
+      .map((v) => v.toLowerCase());
+    cacheKeys.forEach((k) => userCacheRef.current.set(k, { user: updated, ts: nowTs }));
+
     const cleanData: Record<string, any> = {};
     Object.entries(updated).forEach(([k, v]) => {
       if (v !== undefined) cleanData[k] = v;
@@ -1374,63 +1449,101 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     addToast('Follow request removed.', 'info');
   };
 
-  // Real User Lookup only from Firestore
-  const getUserByIdOrPenName = async (idOrPenName: string): Promise<User | null> => {
+  // Real User Lookup from Firestore with in-memory TTL cache & in-flight deduplication
+  const getUserByIdOrPenName = useCallback(async (idOrPenName: string): Promise<User | null> => {
     if (!idOrPenName) return null;
     const cleanId = decodeURIComponent(idOrPenName).trim();
+    const cacheKey = cleanId.toLowerCase();
 
-    // 1. Current logged in user
+    // 1. Current logged in user (instant, zero network)
+    const activeUser = currentUserRef.current;
     if (
-      currentUser &&
-      (currentUser.id === cleanId ||
-        currentUser.username?.toLowerCase() === cleanId.toLowerCase() ||
-        currentUser.penName?.toLowerCase() === cleanId.toLowerCase() ||
-        currentUser.name.toLowerCase() === cleanId.toLowerCase())
+      activeUser &&
+      (activeUser.id === cleanId ||
+        activeUser.username?.toLowerCase() === cacheKey ||
+        activeUser.penName?.toLowerCase() === cacheKey ||
+        activeUser.name.toLowerCase() === cacheKey)
     ) {
-      return currentUser;
+      return activeUser;
     }
 
-    // 2. Query Firestore users by ID
-    try {
-      const docRef = doc(db, 'users', cleanId);
-      const snap = await getDoc(docRef);
-      if (snap.exists()) {
-        return snap.data() as User;
+    // 2. Check in-memory cache
+    const cached = userCacheRef.current.get(cacheKey);
+    if (cached && Date.now() - cached.ts < USER_CACHE_TTL_MS) {
+      return cached.user;
+    }
+
+    // 3. Deduplicate concurrent lookups for the same key
+    const existingPromise = userInFlightRef.current.get(cacheKey);
+    if (existingPromise) {
+      return existingPromise;
+    }
+
+    const fetchPromise = (async (): Promise<User | null> => {
+      let foundUser: User | null = null;
+
+      // Query Firestore users by ID
+      try {
+        const docRef = doc(db, 'users', cleanId);
+        const snap = await getDoc(docRef);
+        if (snap.exists()) {
+          foundUser = { ...(snap.data() as User), id: snap.id };
+        }
+      } catch {
+        // Continue
       }
-    } catch {
-      // Continue
-    }
 
-    // 3. Query Firestore users by username
-    try {
-      const usersRef = collection(db, 'users');
-      const q = query(usersRef, where('username', '==', cleanId.toLowerCase()));
-      const snap = await getDocs(q);
-      if (!snap.empty) {
-        return snap.docs[0].data() as User;
+      // Query Firestore users by username
+      if (!foundUser) {
+        try {
+          const usersRef = collection(db, 'users');
+          const q = query(usersRef, where('username', '==', cacheKey), limit(1));
+          const snap = await getDocs(q);
+          if (!snap.empty) {
+            const first = snap.docs[0];
+            foundUser = { ...(first.data() as User), id: first.id };
+          }
+        } catch {
+          // Continue
+        }
       }
-    } catch {
-      // Continue
-    }
 
-    // 4. Query Firestore users by penName
-    try {
-      const usersRef = collection(db, 'users');
-      const q = query(usersRef, where('penName', '==', cleanId));
-      const snap = await getDocs(q);
-      if (!snap.empty) {
-        return snap.docs[0].data() as User;
+      // Query Firestore users by penName
+      if (!foundUser) {
+        try {
+          const usersRef = collection(db, 'users');
+          const q = query(usersRef, where('penName', '==', cleanId), limit(1));
+          const snap = await getDocs(q);
+          if (!snap.empty) {
+            const first = snap.docs[0];
+            foundUser = { ...(first.data() as User), id: first.id };
+          }
+        } catch {
+          // Continue
+        }
       }
-    } catch {
-      // Continue
+
+      const now = Date.now();
+      userCacheRef.current.set(cacheKey, { user: foundUser, ts: now });
+      if (foundUser) {
+        if (foundUser.id) userCacheRef.current.set(foundUser.id.toLowerCase(), { user: foundUser, ts: now });
+        if (foundUser.username) userCacheRef.current.set(foundUser.username.toLowerCase(), { user: foundUser, ts: now });
+        if (foundUser.penName) userCacheRef.current.set(foundUser.penName.toLowerCase(), { user: foundUser, ts: now });
+      }
+      return foundUser;
+    })();
+
+    userInFlightRef.current.set(cacheKey, fetchPromise);
+    try {
+      return await fetchPromise;
+    } finally {
+      userInFlightRef.current.delete(cacheKey);
     }
+  }, []);
 
-    return null;
-  };
-
-  const getUserByUsername = async (username: string): Promise<User | null> => {
+  const getUserByUsername = useCallback(async (username: string): Promise<User | null> => {
     return getUserByIdOrPenName(username);
-  };
+  }, [getUserByIdOrPenName]);
 
   // Notifications Helpers
   const unreadNotificationsCount = notifications.filter((n) => !n.read).length;
@@ -1566,10 +1679,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       prev.map((s) => (s.id === storyId ? { ...s, likes: newLikeCount } : s))
     );
 
-    // Sync to Firestore
+    // Sync to Firestore using atomic increment so concurrent likes stay accurate
     try {
       await updateDoc(doc(db, 'stories', storyId), {
-        likes: newLikeCount,
+        likes: increment(isAlreadyLiked ? -1 : 1),
       });
       if (auth.currentUser) {
         await updateDoc(doc(db, 'users', auth.currentUser.uid), {
@@ -1613,27 +1726,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return currentUser ? (currentUser.likedStoryIds || []).includes(storyId) : false;
   };
 
-  // Real view recording: records view when opened, preventing duplicates in session
-  const recordView = async (storyId: string) => {
+  // Real view recording: records view once per session using atomic Firestore increment
+  const recordView = useCallback(async (storyId: string) => {
+    if (!storyId) return;
     const sessionKey = `storynest_viewed_${storyId}`;
     if (sessionStorage.getItem(sessionKey)) return;
     sessionStorage.setItem(sessionKey, '1');
 
-    const target = stories.find((s) => s.id === storyId);
-    const newViews = ((target?.views) || 0) + 1;
-
     setStories((prev) =>
-      prev.map((s) => (s.id === storyId ? { ...s, views: newViews } : s))
+      prev.map((s) => (s.id === storyId ? { ...s, views: (s.views || 0) + 1 } : s))
     );
 
     try {
       await updateDoc(doc(db, 'stories', storyId), {
-        views: newViews,
+        views: increment(1),
       });
     } catch (e) {
       console.warn('Firestore view counter update note:', e);
     }
-  };
+  }, []);
 
   // Reader Reflections / Comments Methods
   const addReflection = async (
@@ -1802,13 +1913,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return reflections.filter((r) => r.storyId === storyId);
   };
 
-  // Reading Progress Dict
-  const readingProgress: Record<string, ReadingProgressItem> = {};
-  if (currentUser && currentUser.readingHistory) {
-    currentUser.readingHistory.forEach((item) => {
-      readingProgress[item.storyId] = item;
-    });
-  }
+  // Reading Progress Dict (memoized)
+  const readingProgress = useMemo(() => {
+    const dict: Record<string, ReadingProgressItem> = {};
+    if (currentUser && currentUser.readingHistory) {
+      currentUser.readingHistory.forEach((item) => {
+        dict[item.storyId] = item;
+      });
+    }
+    return dict;
+  }, [currentUser?.readingHistory]);
 
   const updateReadingProgress = async (
     storyId: string,
@@ -1820,8 +1934,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const chapterNum = typeof currentChapterOrId === 'number' ? currentChapterOrId : 1;
     const progress = Math.min(100, Math.max(0, Math.round(progressPercentage)));
 
-    const existingIndex = (currentUser.readingHistory || []).findIndex((h) => h.storyId === storyId);
-    const updatedHistory = [...(currentUser.readingHistory || [])];
+    const existingList = currentUser.readingHistory || [];
+    const existingIndex = existingList.findIndex((h) => h.storyId === storyId);
+    const existing = existingIndex >= 0 ? existingList[existingIndex] : undefined;
+
+    // Skip no-op updates to avoid redundant Firestore writes and state churn
+    if (
+      existing &&
+      existing.currentChapter === chapterNum &&
+      (existing.progressPercentage ?? existing.progressPercent ?? 0) === progress
+    ) {
+      return;
+    }
+
+    const updatedHistory = [...existingList];
 
     const newItem: ReadingProgressItem = {
       storyId,
@@ -2443,6 +2569,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         recordView,
         reflections,
         reflectionsLoading,
+        subscribeToStoryReflections,
         addReflection,
         deleteReflection,
         toggleLikeReflection,

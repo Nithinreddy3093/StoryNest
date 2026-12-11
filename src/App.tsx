@@ -1,27 +1,40 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { ToastContainer } from './components/ToastContainer';
-import { AuthModal } from './components/AuthModal';
-import { HowItWorksModal } from './components/HowItWorksModal';
 import { AppBackground } from './components/AppBackground';
 import { Loader2, Lock, ShieldAlert, LogIn, ArrowLeft } from 'lucide-react';
 
-// Pages
+// Eager Home for instant first paint
 import { Home } from './pages/Home';
-import { StoriesPage } from './pages/StoriesPage';
-import { GenresPage } from './pages/GenresPage';
-import { TopReadsPage } from './pages/TopReadsPage';
-import { AboutPage } from './pages/AboutPage';
-import { ContactPage } from './pages/ContactPage';
-import { UploadStoryPage } from './pages/UploadStoryPage';
-import { StoryReaderPage } from './pages/StoryReaderPage';
-import { PdfReaderPage } from './pages/PdfReaderPage';
-import { ProfilePage } from './pages/ProfilePage';
-import { AdminPage } from './pages/AdminPage';
-import { SeriesDetailPage } from './pages/SeriesDetailPage';
-import { SeriesListPage } from './pages/SeriesListPage';
+
+// Lazy-loaded pages (keeps heavy PDF/upload/admin bundles off initial load)
+const StoriesPage = lazy(() => import('./pages/StoriesPage').then((m) => ({ default: m.StoriesPage })));
+const GenresPage = lazy(() => import('./pages/GenresPage').then((m) => ({ default: m.GenresPage })));
+const TopReadsPage = lazy(() => import('./pages/TopReadsPage').then((m) => ({ default: m.TopReadsPage })));
+const AboutPage = lazy(() => import('./pages/AboutPage').then((m) => ({ default: m.AboutPage })));
+const ContactPage = lazy(() => import('./pages/ContactPage').then((m) => ({ default: m.ContactPage })));
+const UploadStoryPage = lazy(() => import('./pages/UploadStoryPage').then((m) => ({ default: m.UploadStoryPage })));
+const StoryReaderPage = lazy(() => import('./pages/StoryReaderPage').then((m) => ({ default: m.StoryReaderPage })));
+const PdfReaderPage = lazy(() => import('./pages/PdfReaderPage').then((m) => ({ default: m.PdfReaderPage })));
+const ProfilePage = lazy(() => import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage })));
+const AdminPage = lazy(() => import('./pages/AdminPage').then((m) => ({ default: m.AdminPage })));
+const SeriesDetailPage = lazy(() => import('./pages/SeriesDetailPage').then((m) => ({ default: m.SeriesDetailPage })));
+const SeriesListPage = lazy(() => import('./pages/SeriesListPage').then((m) => ({ default: m.SeriesListPage })));
+
+// Lazy-loaded modals (only fetched when opened)
+const AuthModal = lazy(() => import('./components/AuthModal').then((m) => ({ default: m.AuthModal })));
+const HowItWorksModal = lazy(() =>
+  import('./components/HowItWorksModal').then((m) => ({ default: m.HowItWorksModal }))
+);
+
+const PageFallback: React.FC = () => (
+  <div className="min-h-[55vh] flex flex-col items-center justify-center p-6 text-center">
+    <Loader2 className="w-7 h-7 text-amber-400 animate-spin mb-2.5" />
+    <p className="text-xs text-slate-400 font-medium">Loading...</p>
+  </div>
+);
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
@@ -147,7 +160,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
 };
 
 const AppContent: React.FC = () => {
-  const { setShowAuthModal, setAuthModalMode } = useApp();
+  const { showAuthModal, setShowAuthModal, setAuthModalMode } = useApp();
   // Navigation State
   const [currentRoute, setCurrentRoute] = useState<string>('home');
   const [showHowItWorks, setShowHowItWorks] = useState<boolean>(false);
@@ -316,7 +329,9 @@ const AppContent: React.FC = () => {
       )}
 
       {/* Main Content Viewport */}
-      <main className="relative z-10 flex-1 w-full">{renderCurrentPage()}</main>
+      <main className="relative z-10 flex-1 w-full">
+        <Suspense fallback={<PageFallback />}>{renderCurrentPage()}</Suspense>
+      </main>
 
       {/* Global Footer (shown on all pages except reading room for immersive reading) */}
       {!isReadingPage && (
@@ -330,16 +345,24 @@ const AppContent: React.FC = () => {
         <ToastContainer />
       </div>
 
-      {/* Authentication Modal */}
-      <AuthModal />
+      {/* Authentication Modal (lazy-mounted only when open) */}
+      {showAuthModal && (
+        <Suspense fallback={null}>
+          <AuthModal />
+        </Suspense>
+      )}
 
-      {/* How It Works Walkthrough Modal */}
-      <HowItWorksModal
-        isOpen={showHowItWorks}
-        onClose={() => setShowHowItWorks(false)}
-        onExplore={() => navigate('stories')}
-        onUpload={() => navigate('upload')}
-      />
+      {/* How It Works Walkthrough Modal (lazy-mounted only when open) */}
+      {showHowItWorks && (
+        <Suspense fallback={null}>
+          <HowItWorksModal
+            isOpen={showHowItWorks}
+            onClose={() => setShowHowItWorks(false)}
+            onExplore={() => navigate('stories')}
+            onUpload={() => navigate('upload')}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

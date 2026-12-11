@@ -181,47 +181,61 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ navigate, subroute }) 
     else if (subroute === 'requests') setActiveTab('requests');
   }, [subroute]);
 
-  // Load target user profile
+  // Sync own profile state when viewing own profile
   useEffect(() => {
+    if (!isOwnProfile) return;
+    setLoadingUser(false);
+    setProfileUser(currentUser);
+    if (currentUser) {
+      setName(currentUser.name || '');
+      setUsername(currentUser.username || '');
+      setPenName(currentUser.penName || '');
+      setBio(currentUser.bio || '');
+      setAvatar(currentUser.avatar || '');
+      setWebsite(currentUser.website || '');
+      setInstagramHandle(currentUser.instagramHandle || '');
+      setAccountPrivacy(
+        currentUser.accountPrivacy || (currentUser.isPrivate ? 'private' : 'public')
+      );
+      setReadingTheme(currentUser.readingTheme || 'dark');
+      setFontSize(currentUser.fontSize || 16);
+      setAutoScroll(!!currentUser.autoScroll);
+    }
+  }, [isOwnProfile, currentUser]);
+
+  // Load another user's profile only when target subroute changes
+  useEffect(() => {
+    if (isOwnProfile) return;
     let isMounted = true;
 
-    if (isOwnProfile) {
-      setProfileUser(currentUser);
-      if (currentUser) {
-        setName(currentUser.name || '');
-        setUsername(currentUser.username || '');
-        setPenName(currentUser.penName || '');
-        setBio(currentUser.bio || '');
-        setAvatar(currentUser.avatar || '');
-        setWebsite(currentUser.website || '');
-        setInstagramHandle(currentUser.instagramHandle || '');
-        setAccountPrivacy(
-          currentUser.accountPrivacy || (currentUser.isPrivate ? 'private' : 'public')
-        );
-        setReadingTheme(currentUser.readingTheme || 'dark');
-        setFontSize(currentUser.fontSize || 16);
-        setAutoScroll(!!currentUser.autoScroll);
-      }
-    } else {
-      setLoadingUser(true);
-      const targetQuery = subroute?.startsWith('user:')
-        ? subroute.replace('user:', '')
-        : subroute?.startsWith('profile:')
-        ? subroute.replace('profile:', '')
-        : subroute || '';
+    const targetQuery = subroute?.startsWith('user:')
+      ? subroute.replace('user:', '')
+      : subroute?.startsWith('profile:')
+      ? subroute.replace('profile:', '')
+      : subroute || '';
 
-      getUserByIdOrPenName(targetQuery).then((u) => {
-        if (isMounted) {
-          setProfileUser(u);
-          setLoadingUser(false);
-        }
-      });
+    const normalizedTarget = targetQuery.trim().toLowerCase();
+    const alreadyLoaded =
+      profileUser &&
+      (profileUser.id?.toLowerCase() === normalizedTarget ||
+        profileUser.username?.toLowerCase() === normalizedTarget ||
+        profileUser.penName?.toLowerCase() === normalizedTarget);
+
+    if (!alreadyLoaded) {
+      setLoadingUser(true);
     }
+
+    getUserByIdOrPenName(targetQuery).then((u) => {
+      if (isMounted) {
+        setProfileUser(u);
+        setLoadingUser(false);
+      }
+    });
 
     return () => {
       isMounted = false;
     };
-  }, [isOwnProfile, currentUser, subroute, getUserByIdOrPenName]);
+  }, [isOwnProfile, subroute, getUserByIdOrPenName]);
 
   // Save Settings handler
   const handleSaveProfile = async (e: React.FormEvent) => {

@@ -1,7 +1,6 @@
 import { storage } from '../firebase';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { Story } from '../types';
-import { generateStoryPdf } from './pdfGenerator';
 
 // IndexedDB configuration for client-side persistence of uploaded PDF binaries
 const DB_NAME = 'StoryNest_PDF_Storage';
@@ -218,8 +217,9 @@ export async function downloadStoryPdfFile(story: Story): Promise<void> {
     }
   }
 
-  // 3. Robust fallback: generate pristine StoryNest PDF on the fly
+  // 3. Robust fallback: generate pristine StoryNest PDF on the fly (lazy-loaded jsPDF)
   try {
+    const { generateStoryPdf } = await import('./pdfGenerator');
     generateStoryPdf(story);
   } catch (genErr) {
     console.error('Story PDF generation download failed:', genErr);
