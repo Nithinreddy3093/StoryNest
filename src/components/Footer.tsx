@@ -1,6 +1,6 @@
 import React from 'react';
 import { StoryNestLogo } from './StoryNestLogo';
-import { Heart, Sparkles, Instagram, Twitter, Facebook, Youtube, Mail, MapPin, Phone } from 'lucide-react';
+import { Heart, Sparkles, Instagram, Mail, MapPin } from 'lucide-react';
 
 interface FooterProps {
   navigate: (route: string) => void;
@@ -46,18 +46,10 @@ export const Footer: React.FC<FooterProps> = ({ navigate }) => {
               <a
                 href="mailto:nithinofficial3093@gmail.com"
                 className="w-10 h-10 sm:w-8 sm:h-8 rounded-full bg-slate-900 border border-slate-800 hover:border-amber-500/50 hover:text-amber-400 flex items-center justify-center transition-colors text-slate-300"
-                aria-label="Email Nithin"
-                title="Email Nithin"
+                aria-label="Email StoryNest"
+                title="Email StoryNest"
               >
                 <Mail className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
-              </a>
-              <a
-                href="tel:7093569420"
-                className="w-10 h-10 sm:w-8 sm:h-8 rounded-full bg-slate-900 border border-slate-800 hover:border-amber-500/50 hover:text-amber-400 flex items-center justify-center transition-colors text-slate-300"
-                aria-label="Phone"
-                title="Call 7093569420"
-              >
-                <Phone className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
               </a>
             </div>
           </div>
@@ -143,12 +135,6 @@ export const Footer: React.FC<FooterProps> = ({ navigate }) => {
                 </a>
               </li>
               <li className="flex items-start gap-2.5">
-                <Phone className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                <a href="tel:7093569420" className="hover:text-amber-300 transition-colors">
-                  7093569420
-                </a>
-              </li>
-              <li className="flex items-start gap-2.5">
                 <MapPin className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
                 <span>Andhra Pradesh, India</span>
               </li>
@@ -171,10 +157,10 @@ export const Footer: React.FC<FooterProps> = ({ navigate }) => {
         <div className="pt-8 mt-8 border-t border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500 text-center sm:text-left">
           <p>© {new Date().getFullYear()} StoryNest. All rights reserved. Stories that stay with you.</p>
           <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
-            <button onClick={() => navigate('about')} className="hover:text-slate-300 py-1">About</button>
-            <button onClick={() => navigate('contact')} className="hover:text-slate-300 py-1">Contact & Help</button>
-            <a href="#privacy" onClick={(e) => e.preventDefault()} className="hover:text-slate-300 py-1">Privacy Policy</a>
-            <a href="#terms" onClick={(e) => e.preventDefault()} className="hover:text-slate-300 py-1">Terms of Service</a>
+            <button onClick={() => navigate('about')} className="hover:text-slate-300 py-1 cursor-pointer">About</button>
+            <button onClick={() => navigate('contact')} className="hover:text-slate-300 py-1 cursor-pointer">Contact & Help</button>
+            <button onClick={() => navigate('privacy')} className="hover:text-slate-300 py-1 cursor-pointer">Privacy Policy</button>
+            <button onClick={() => navigate('terms')} className="hover:text-slate-300 py-1 cursor-pointer">Terms of Service</button>
           </div>
         </div>
       </div>

@@ -16,7 +16,6 @@ import {
   BookOpen,
   PenTool,
   Sparkles,
-  Lightbulb,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
@@ -277,32 +276,15 @@ export const AuthModal: React.FC = () => {
         <div className="relative z-30 flex items-center justify-between px-5 sm:px-8 py-3.5 sm:py-4 border-b border-slate-800/60 bg-[#060a13]/80 backdrop-blur-sm">
           <div className="flex items-center gap-3">
             <StoryNestLogo size="sm" showTagline={false} />
-            <div className="hidden sm:block text-xs font-serif-heading text-slate-400 italic">
-              "Where every story finds a reader."
-            </div>
           </div>
 
-          <div className="flex items-center gap-3">
-            {/* Quick accessible switch button if lamp is off */}
-            {!isLampOn && (
-              <button
-                type="button"
-                onClick={handleTurnOnLamp}
-                className="text-[11px] font-semibold text-amber-400/90 hover:text-amber-300 hover:underline transition-colors flex items-center gap-1.5 cursor-pointer"
-              >
-                <Lightbulb className="w-3.5 h-3.5" />
-                <span>Enter StoryNest</span>
-              </button>
-            )}
-
-            <button
-              onClick={() => setShowAuthModal(false)}
-              className="p-2 text-slate-400 hover:text-white rounded-xl hover:bg-slate-800/80 transition-colors cursor-pointer"
-              aria-label="Close authentication modal"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
+          <button
+            onClick={() => setShowAuthModal(false)}
+            className="p-2 text-slate-400 hover:text-white rounded-xl hover:bg-slate-800/80 transition-colors cursor-pointer"
+            aria-label="Close authentication modal"
+          >
+            <X className="w-5 h-5" />
+          </button>
         </div>
 
         {/* Main Content: Split Composition on Desktop / Vertical Stack on Mobile */}
@@ -310,26 +292,13 @@ export const AuthModal: React.FC = () => {
           {/* ==================================================== */}
           {/* LEFT COLUMN: THE NOCTURNAL READING LAMP & DESK SCENE */}
           {/* ==================================================== */}
-          <div className="md:col-span-5 lg:col-span-5 p-4 sm:p-6 lg:p-8 flex flex-col items-center justify-center border-b md:border-b-0 md:border-r border-slate-800/60 relative overflow-hidden bg-gradient-to-b from-[#060a13] via-[#080e1a] to-[#050811]">
+          <div className="md:col-span-5 lg:col-span-5 p-4 sm:p-6 lg:p-8 flex flex-col items-center justify-center border-b md:border-b-0 md:border-r border-slate-800/60 relative bg-gradient-to-b from-[#060a13] via-[#080e1a] to-[#050811]">
             <ReadingRoomLamp
               isLampOn={isLampOn}
               lightPhase={lightPhase}
               onTurnOn={handleTurnOnLamp}
               className="w-full my-auto"
             />
-
-            {/* Atmosphere quote below desk on larger screens */}
-            <p className="mt-3 text-center text-[11px] font-serif-heading italic text-slate-400 max-w-xs transition-opacity duration-700">
-              {isLampOn ? (
-                <span className="text-amber-300/80">
-                  "Where every story finds a reader."
-                </span>
-              ) : (
-                <span className="text-slate-400">
-                  Pull the string to enter StoryNest.
-                </span>
-              )}
-            </p>
           </div>
 
           {/* ==================================================== */}
@@ -363,8 +332,8 @@ export const AuthModal: React.FC = () => {
                     <p className="text-xs sm:text-sm text-slate-400 leading-relaxed max-w-sm mx-auto">
                       "Where every story finds a reader."
                     </p>
-                    <p className="text-xs text-slate-500 mt-2">
-                      Pull the string to enter StoryNest, or click below to proceed.
+                    <p className="text-xs text-slate-400 mt-2">
+                      Pull the lamp cord to light the desk, or continue below.
                     </p>
                   </div>
 

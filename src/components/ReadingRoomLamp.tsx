@@ -803,7 +803,7 @@ export const ReadingRoomLamp: React.FC<ReadingRoomLampProps> = ({
         </svg>
 
         {/* ==================================================== */}
-        {/* INTERACTIVE INSTRUCTION TOOLTIP (Near the pull string) */}
+        {/* INTERACTIVE INSTRUCTION TOOLTIP (Centered, unclipped) */}
         {/* ==================================================== */}
         <AnimatePresence>
           {!isLampOn && (
@@ -812,13 +812,13 @@ export const ReadingRoomLamp: React.FC<ReadingRoomLampProps> = ({
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.9 }}
               transition={{ duration: 0.4 }}
-              className="absolute left-[54%] top-[45%] -translate-y-1/2 pointer-events-none z-20"
+              className="mt-2 flex justify-center pointer-events-none z-20 px-2"
             >
-              <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-900/90 border border-amber-500/40 text-amber-300 text-xs font-medium shadow-[0_4px_20px_rgba(245,158,11,0.25)] backdrop-blur-md whitespace-nowrap">
+              <div className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-900/90 border border-amber-500/40 text-amber-300 text-xs font-medium shadow-[0_4px_20px_rgba(245,158,11,0.25)] backdrop-blur-md max-w-full text-center leading-snug">
                 <motion.div
-                  animate={{ y: [0, 4, 0] }}
+                  animate={{ y: [0, 3, 0] }}
                   transition={{ repeat: Infinity, duration: 1.4, ease: 'easeInOut' }}
-                  className="w-4 h-4 rounded-full bg-amber-500/20 flex items-center justify-center text-amber-400"
+                  className="w-4 h-4 rounded-full bg-amber-500/20 flex items-center justify-center text-amber-400 shrink-0"
                 >
                   <ArrowDown className="w-3 h-3" />
                 </motion.div>
@@ -829,20 +829,9 @@ export const ReadingRoomLamp: React.FC<ReadingRoomLampProps> = ({
         </AnimatePresence>
       </div>
 
-      {/* ==================================================== */}
-      {/* ACCESSIBILITY & ONE-CLICK FALLBACK CONTROL */}
-      {/* ==================================================== */}
-      <div className="mt-2 text-center z-20">
-        {!isLampOn ? (
-          <button
-            type="button"
-            onClick={triggerActivation}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-amber-300 bg-slate-900/70 hover:bg-slate-800/80 border border-slate-700/80 hover:border-amber-500/50 transition-all shadow-sm group cursor-pointer"
-          >
-            <Lightbulb className="w-3.5 h-3.5 text-amber-400 group-hover:scale-110 transition-transform" />
-            <span>Enter StoryNest</span>
-          </button>
-        ) : (
+      {/* Subtle lit status caption (single CTA lives in right intro panel) */}
+      <div className="mt-2 text-center z-20 min-h-[28px] flex items-center justify-center">
+        {isLampOn && (
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] font-medium">
             <Sparkles className="w-3 h-3 text-amber-400" />
             <span>Light up your story.</span>

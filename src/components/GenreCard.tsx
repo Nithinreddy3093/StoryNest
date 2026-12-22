@@ -97,8 +97,20 @@ export const GenreCard: React.FC<GenreCardProps> = ({ genre, onSelectGenre }) =>
         </p>
 
         {/* Dynamic Story Count and Arrow */}
-        <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-400/90 group-hover:text-amber-300 transition-colors">
-          <span>{genre.id === 'More Genres' ? 'Explore All' : `${realCount} ${realCount === 1 ? 'Story' : 'Stories'}`}</span>
+        <div
+          className={`flex items-center gap-1.5 text-xs font-semibold transition-colors ${
+            genre.id !== 'More Genres' && realCount === 0
+              ? 'text-slate-300/80 group-hover:text-amber-300'
+              : 'text-amber-400/90 group-hover:text-amber-300'
+          }`}
+        >
+          <span>
+            {genre.id === 'More Genres'
+              ? 'Explore All'
+              : realCount === 0
+              ? 'Coming soon · Write first'
+              : `${realCount} ${realCount === 1 ? 'Story' : 'Stories'}`}
+          </span>
           <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
         </div>
       </div>

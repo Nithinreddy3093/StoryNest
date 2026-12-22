@@ -419,7 +419,11 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ navigate, subroute }) 
                   {profileUser.name}
                 </h1>
                 <span className="px-2 py-0.5 rounded-md text-[9px] sm:text-[10px] font-bold uppercase tracking-wider bg-amber-500/20 text-amber-300 border border-amber-500/30 shrink-0">
-                  {profileUser.role}
+                  {profileUser.role === 'admin'
+                    ? 'Admin'
+                    : profileUser.role === 'author' || userStories.length > 0
+                    ? 'Author'
+                    : 'Reader'}
                 </span>
                 {isProfilePrivate ? (
                   <span className="flex items-center gap-1 px-1.5 sm:px-2 py-0.5 rounded-md text-[9px] sm:text-[10px] font-semibold bg-slate-800 text-slate-300 border border-slate-700 shrink-0">

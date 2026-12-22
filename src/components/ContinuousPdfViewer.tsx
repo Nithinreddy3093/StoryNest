@@ -16,30 +16,82 @@ import {
   Sun,
   Moon,
   BookOpen,
-  ChevronUp,
-  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   RotateCcw,
+  LayoutGrid,
+  MousePointerClick,
+  Columns2,
+  Rows3,
+  Contrast,
 } from 'lucide-react';
 
 ensurePdfWorker();
 
 export type PdfPaperTheme = 'day' | 'sepia' | 'night';
+export type PdfFitMode = 'width' | 'page';
+export type PdfViewMode = 'continuous' | 'single';
 
 interface PageDimension {
   width: number;
   height: number;
 }
 
-interface ContinuousPdfViewerProps {
-  story: Story;
-  mode: 'page' | 'modal';
-  onBack: () => void;
-  onOpenWebReader?: () => void;
-  onDownloadSuccess?: () => void;
-  onDownloadError?: () => void;
+interface CachedPdfEntry {
+  doc: any;
+  baseDims: PageDimension;
+  lastUsed: number;
+}
+
+// Shared module-level cache so switching between PDF View modal and #pdf-reader avoids double-initializing pdf.js
+const pdfDocCache = new Map<string, CachedPdfEntry>();
+const pdfInFlightCache = new Map<string, Promise<{ doc: any; baseDims: PageDimension } | null>>();
+const MAX_CACHED_DOCS = 4;
+
+const getPdfCacheKey = (story: Story) => `${story.id}::${story.pdfUrl || 'synthesized'}`;
+
+const setCachedPdfDoc = (key: string, doc: any, baseDims: PageDimension) => {
+  if (pdfDocCache.size >= MAX_CACHED_DOCS && !pdfDocCache.has(key)) {
+    let oldestKey: string | null = null;
+    let oldestTime = Infinity;
+    pdfDocCache.forEach((entry, k) => {
+      if (entry.lastUsed < oldestTime) {
+        oldestTime = entry.lastUsed;
+        oldestKey = k;
+      }
+    });
+    if (oldestKey) pdfDocCache.delete(oldestKey);
+  }
+  pdfDocCache.set(key, { doc, baseDims, lastUsed: Date.now() });
+};
+
+/**
+ * Computes average corner/sample luminance (0..1) of a rendered PDF canvas
+ * to detect natively dark covers and image-heavy pages that should NOT be inverted in Night mode.
+ */
+function sampleCanvasIsDark(canvas: HTMLCanvasElement): boolean {
+  try {
+    if (!canvas.width || !canvas.height) return false;
+    const sample = document.createElement('canvas');
+    sample.width = 16;
+    sample.height = 16;
+    const ctx = sample.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return false;
+    ctx.drawImage(canvas, 0, 0, 16, 16);
+    const data = ctx.getImageData(0, 0, 16, 16).data;
+    let totalLum = 0;
+    const count = 16 * 16;
+    for (let i = 0; i < data.length; i += 4) {
+      totalLum += (0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]) / 255;
+    }
+    return totalLum / count < 0.44;
+  } catch {
+    return false;
+  }
 }
 
 const PDF_THEME_STORAGE_KEY = 'storynest_pdf_paper_theme';
+const PDF_TEXT_LAYER_KEY = 'storynest_pdf_text_layer';
 
 const getSavedPdfTheme = (): PdfPaperTheme => {
   try {
@@ -51,15 +103,29 @@ const getSavedPdfTheme = (): PdfPaperTheme => {
   return 'day';
 };
 
+const getSavedTextLayerEnabled = (): boolean => {
+  try {
+    const saved = localStorage.getItem(PDF_TEXT_LAYER_KEY);
+    if (saved === 'false') return false;
+  } catch {
+    // ignore storage errors
+  }
+  return true;
+};
+
 interface PdfPageCanvasProps {
   pdfDoc: any;
   pageNumber: number;
+  totalPages: number;
   baseWidth: number;
   baseHeight: number;
   targetWidth: number;
   paperTheme: PdfPaperTheme;
+  invertDarkPages: boolean;
+  enableTextLayer: boolean;
   scrollRoot: HTMLDivElement | null;
   shouldUnloadOffscreen: boolean;
+  forceRender: boolean;
   onRegisterRef: (pageNum: number, el: HTMLDivElement | null) => void;
   onDoubleTap: () => void;
 }
@@ -68,28 +134,34 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = React.memo(
   ({
     pdfDoc,
     pageNumber,
+    totalPages,
     baseWidth,
     baseHeight,
     targetWidth,
     paperTheme,
+    invertDarkPages,
+    enableTextLayer,
     scrollRoot,
     shouldUnloadOffscreen,
+    forceRender,
     onRegisterRef,
     onDoubleTap,
   }) => {
     const wrapperRef = useRef<HTMLDivElement | null>(null);
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
+    const textLayerRef = useRef<HTMLDivElement | null>(null);
     const renderTaskRef = useRef<any>(null);
+    const textLayerInstanceRef = useRef<any>(null);
     const lastTapRef = useRef<number>(0);
 
-    const [isNearViewport, setIsNearViewport] = useState<boolean>(pageNumber <= 3);
+    const [isNearViewport, setIsNearViewport] = useState<boolean>(forceRender || pageNumber <= 2);
     const [hasRendered, setHasRendered] = useState<boolean>(false);
+    const [isDarkPage, setIsDarkPage] = useState<boolean>(pageNumber === 1);
     const [pageDims, setPageDims] = useState<PageDimension>({
       width: baseWidth,
       height: baseHeight,
     });
 
-    // Register element for page scrolling & live active page tracking
     const setRefs = useCallback(
       (el: HTMLDivElement | null) => {
         wrapperRef.current = el;
@@ -98,8 +170,11 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = React.memo(
       [onRegisterRef, pageNumber]
     );
 
-    // Observe proximity to viewport for lazy rendering
     useEffect(() => {
+      if (forceRender) {
+        setIsNearViewport(true);
+        return;
+      }
       const el = wrapperRef.current;
       if (!el) return;
 
@@ -116,21 +191,20 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = React.memo(
         },
         {
           root: scrollRoot,
-          rootMargin: '700px 0px',
+          rootMargin: '800px 0px',
           threshold: 0.01,
         }
       );
 
       observer.observe(el);
       return () => observer.disconnect();
-    }, [scrollRoot, shouldUnloadOffscreen]);
+    }, [scrollRoot, shouldUnloadOffscreen, forceRender]);
 
-    // Calculate strict aspect-preserving CSS dimensions
+    // Strict aspect-preserving CSS dimensions
     const aspectRatio = pageDims.height / (pageDims.width || 595);
     const cssWidth = Math.max(200, Math.round(targetWidth));
     const cssHeight = Math.max(260, Math.round(cssWidth * aspectRatio));
 
-    // Render page canvas when near viewport or scale changes
     useEffect(() => {
       if (!pdfDoc || !isNearViewport) {
         if (shouldUnloadOffscreen && canvasRef.current) {
@@ -149,7 +223,14 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = React.memo(
             try {
               renderTaskRef.current.cancel();
             } catch {
-              // ignore cancel errors
+              // ignore
+            }
+          }
+          if (textLayerInstanceRef.current) {
+            try {
+              textLayerInstanceRef.current.cancel();
+            } catch {
+              // ignore
             }
           }
 
@@ -173,8 +254,8 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = React.memo(
           const context = canvas.getContext('2d', { alpha: false });
           if (!context) return;
 
-          // High-DPI crispness capped sensibly to protect mobile RAM
-          const dpr = Math.min(window.devicePixelRatio || 1, 2.25);
+          // High-DPI Retina rendering capped sensibly for mobile memory
+          const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
           const renderWidth = Math.floor(viewport.width * dpr);
           const renderHeight = Math.floor(viewport.height * dpr);
 
@@ -196,8 +277,39 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = React.memo(
           renderTaskRef.current = renderTask;
           await renderTask.promise;
 
-          if (!isCancelled) {
-            setHasRendered(true);
+          if (isCancelled) return;
+
+          // Detect dark cover / image-heavy page so Night mode won't wash it out
+          const detectedDark = pageNumber === 1 ? true : sampleCanvasIsDark(canvas);
+          setIsDarkPage(detectedDark);
+          setHasRendered(true);
+
+          // Render selectable text layer using pdfjs-dist v6 TextLayer
+          const textContainer = textLayerRef.current;
+          if (textContainer) {
+            textContainer.innerHTML = '';
+            if (enableTextLayer) {
+              try {
+                const textContent = await page.getTextContent();
+                if (isCancelled || !textLayerRef.current) return;
+                textContainer.style.setProperty('--scale-factor', String(exactScale));
+                textContainer.style.setProperty('--total-scale-factor', String(exactScale));
+                textContainer.style.width = `${Math.round(viewport.width)}px`;
+                textContainer.style.height = `${Math.round(viewport.height)}px`;
+
+                const textLayer = new pdfjsLib.TextLayer({
+                  textContentSource: textContent,
+                  container: textContainer,
+                  viewport,
+                });
+                textLayerInstanceRef.current = textLayer;
+                await textLayer.render();
+              } catch (tlErr) {
+                if ((tlErr as any)?.name !== 'AbortException') {
+                  console.debug('PDF text layer notice:', tlErr);
+                }
+              }
+            }
           }
         } catch (err: any) {
           if (err?.name !== 'RenderingCancelledException') {
@@ -217,8 +329,15 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = React.memo(
             // ignore
           }
         }
+        if (textLayerInstanceRef.current) {
+          try {
+            textLayerInstanceRef.current.cancel();
+          } catch {
+            // ignore
+          }
+        }
       };
-    }, [pdfDoc, pageNumber, cssWidth, isNearViewport, shouldUnloadOffscreen]);
+    }, [pdfDoc, pageNumber, cssWidth, isNearViewport, shouldUnloadOffscreen, enableTextLayer]);
 
     const handleTouchEnd = (e: React.TouchEvent) => {
       if (e.changedTouches.length !== 1) return;
@@ -231,13 +350,18 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = React.memo(
       }
     };
 
+    // Only invert in Night mode if the page isn't a dark cover/image page, or if user explicitly overrides
+    const shouldApplyNightInvert = paperTheme === 'night' && (invertDarkPages || !isDarkPage);
+
     const getCanvasFilterStyle = (): React.CSSProperties => {
       if (paperTheme === 'sepia') {
         return {
-          filter: 'sepia(0.28) brightness(0.95) contrast(0.96)',
+          filter: isDarkPage
+            ? 'sepia(0.1) brightness(0.96)'
+            : 'sepia(0.32) brightness(0.96) contrast(0.96)',
         };
       }
-      if (paperTheme === 'night') {
+      if (shouldApplyNightInvert) {
         return {
           filter: 'invert(0.89) hue-rotate(180deg) brightness(0.92) contrast(0.95)',
         };
@@ -247,44 +371,181 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = React.memo(
 
     const pageSurfaceClass =
       paperTheme === 'night'
-        ? 'bg-[#161922] border-slate-800/90 shadow-[0_8px_30px_rgba(0,0,0,0.6)]'
+        ? 'bg-[#141720] border-slate-800/90 shadow-[0_8px_30px_rgba(0,0,0,0.65)]'
         : paperTheme === 'sepia'
-          ? 'bg-[#f4e8d1] border-[#d6c2a0]/40 shadow-[0_8px_28px_rgba(0,0,0,0.45)]'
-          : 'bg-white border-slate-800/70 shadow-[0_10px_32px_rgba(0,0,0,0.5)]';
+          ? 'bg-[#fbf3e4] border-[#d6c2a0]/70 shadow-[0_8px_28px_rgba(62,43,21,0.18)]'
+          : 'bg-white border-slate-300/80 shadow-[0_10px_30px_rgba(15,23,42,0.14)]';
+
+    const skeletonTint =
+      paperTheme === 'night'
+        ? 'bg-slate-800/70'
+        : paperTheme === 'sepia'
+          ? 'bg-[#e3d2b4]/80'
+          : 'bg-slate-200/80';
+
+    const pageCaptionColor =
+      paperTheme === 'night'
+        ? 'text-slate-400'
+        : paperTheme === 'sepia'
+          ? 'text-[#624a30]'
+          : 'text-slate-600';
 
     return (
-      <div
+      <section
         ref={setRefs}
         data-pdf-page={pageNumber}
-        className="flex flex-col items-center shrink-0"
+        aria-label={`Page ${pageNumber} of ${totalPages}`}
+        className="mx-auto w-fit shrink-0"
       >
         <div
           onDoubleClick={onDoubleTap}
           onTouchEnd={handleTouchEnd}
           style={{ width: `${cssWidth}px`, height: `${cssHeight}px` }}
-          className={`relative rounded-md sm:rounded-lg overflow-hidden border transition-colors duration-200 select-none ${pageSurfaceClass}`}
+          className={`relative rounded-md sm:rounded-lg overflow-hidden border transition-colors duration-200 ${pageSurfaceClass}`}
         >
+          {/* Shimmering page skeleton with aria-hidden so screen readers never see duplicate "Page N" labels */}
           {!hasRendered && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-slate-400">
-              <Loader2 className="w-5 h-5 animate-spin text-amber-500/70" />
-              <span className="text-xs font-mono tabular-nums">Page {pageNumber}</span>
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 p-[10%] flex flex-col justify-between animate-pulse"
+            >
+              <div className="space-y-4">
+                <div className={`h-4 w-2/3 mx-auto rounded ${skeletonTint}`} />
+                <div className="space-y-2.5 pt-4">
+                  <div className={`h-2.5 w-full rounded ${skeletonTint}`} />
+                  <div className={`h-2.5 w-11/12 rounded ${skeletonTint}`} />
+                  <div className={`h-2.5 w-full rounded ${skeletonTint}`} />
+                  <div className={`h-2.5 w-4/5 rounded ${skeletonTint}`} />
+                  <div className={`h-2.5 w-10/12 rounded ${skeletonTint}`} />
+                </div>
+                <div className="space-y-2.5 pt-4">
+                  <div className={`h-2.5 w-full rounded ${skeletonTint}`} />
+                  <div className={`h-2.5 w-full rounded ${skeletonTint}`} />
+                  <div className={`h-2.5 w-3/4 rounded ${skeletonTint}`} />
+                </div>
+              </div>
+              <div className={`h-2.5 w-12 mx-auto rounded ${skeletonTint}`} />
             </div>
           )}
+
           <canvas
             ref={canvasRef}
             style={getCanvasFilterStyle()}
             className={`block transition-opacity duration-200 ${hasRendered ? 'opacity-100' : 'opacity-0'}`}
           />
+
+          {/* Selectable text overlay */}
+          <div
+            ref={textLayerRef}
+            className={`pdf-text-layer ${enableTextLayer ? '' : 'hidden'}`}
+          />
         </div>
-        <div className="mt-1.5 mb-1 text-[11px] font-mono tabular-nums text-slate-500">
+
+        {/* Exactly ONE visible page caption per page */}
+        <div
+          aria-hidden="true"
+          className={`mt-1.5 mb-0.5 text-center text-[11px] font-mono tabular-nums ${pageCaptionColor}`}
+        >
           Page {pageNumber}
         </div>
-      </div>
+      </section>
     );
   }
 );
 
 PdfPageCanvas.displayName = 'PdfPageCanvas';
+
+interface ThumbnailItemProps {
+  pdfDoc: any;
+  pageNumber: number;
+  isActive: boolean;
+  paperTheme: PdfPaperTheme;
+  onSelect: (pageNum: number) => void;
+}
+
+const ThumbnailItem: React.FC<ThumbnailItemProps> = React.memo(
+  ({ pdfDoc, pageNumber, isActive, paperTheme, onSelect }) => {
+    const canvasRef = useRef<HTMLCanvasElement | null>(null);
+    const [ready, setReady] = useState(false);
+
+    useEffect(() => {
+      let cancelled = false;
+      const draw = async () => {
+        try {
+          const page = await pdfDoc.getPage(pageNumber);
+          if (cancelled || !canvasRef.current) return;
+          const vp1 = page.getViewport({ scale: 1 });
+          const scale = 120 / (vp1.width || 595);
+          const vp = page.getViewport({ scale });
+          const canvas = canvasRef.current;
+          canvas.width = Math.round(vp.width);
+          canvas.height = Math.round(vp.height);
+          const ctx = canvas.getContext('2d', { alpha: false });
+          if (!ctx) return;
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          await page.render({ canvasContext: ctx, viewport: vp }).promise;
+          if (!cancelled) setReady(true);
+        } catch {
+          // ignore thumb cancel
+        }
+      };
+      draw();
+      return () => {
+        cancelled = true;
+      };
+    }, [pdfDoc, pageNumber]);
+
+    return (
+      <button
+        type="button"
+        onClick={() => onSelect(pageNumber)}
+        aria-label={`Jump to page ${pageNumber}`}
+        aria-current={isActive ? 'page' : undefined}
+        className={`w-full flex flex-col items-center gap-1 p-1.5 rounded-xl border transition-all ${
+          isActive
+            ? 'border-amber-500 ring-2 ring-amber-500/40 bg-amber-500/10'
+            : paperTheme === 'night'
+              ? 'border-slate-800 hover:border-slate-600 bg-slate-900/40'
+              : paperTheme === 'sepia'
+                ? 'border-[#d5bc92] hover:border-amber-600/60 bg-[#f6ebd7]'
+                : 'border-slate-200 hover:border-slate-400 bg-slate-50'
+        }`}
+      >
+        <div className="w-full aspect-[3/4] rounded overflow-hidden bg-slate-500/15 flex items-center justify-center">
+          <canvas
+            ref={canvasRef}
+            className={`w-full h-full object-contain transition-opacity ${ready ? 'opacity-100' : 'opacity-0'}`}
+          />
+        </div>
+        <span
+          className={`text-[11px] font-mono tabular-nums ${
+            isActive
+              ? 'text-amber-500 font-bold'
+              : paperTheme === 'night'
+                ? 'text-slate-300'
+                : paperTheme === 'sepia'
+                  ? 'text-[#4a3723]'
+                  : 'text-slate-700'
+          }`}
+        >
+          {pageNumber}
+        </span>
+      </button>
+    );
+  }
+);
+
+ThumbnailItem.displayName = 'ThumbnailItem';
+
+interface ContinuousPdfViewerProps {
+  story: Story;
+  mode: 'page' | 'modal';
+  onBack: () => void;
+  onOpenWebReader?: () => void;
+  onDownloadSuccess?: () => void;
+  onDownloadError?: () => void;
+}
 
 export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
   story,
@@ -299,27 +560,33 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
   const [activePage, setActivePage] = useState<number>(1);
   const [baseDims, setBaseDims] = useState<PageDimension>({ width: 595, height: 842 });
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [loadingStatus, setLoadingStatus] = useState<string>('Opening PDF document...');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [retryToken, setRetryToken] = useState<number>(0);
 
-  // Zoom relative to fit-width baseline (1.0 = Fit Width)
+  // Reader settings
   const [zoomMultiplier, setZoomMultiplier] = useState<number>(1.0);
+  const [fitMode, setFitMode] = useState<PdfFitMode>('width');
+  const [viewMode, setViewMode] = useState<PdfViewMode>('continuous');
   const [pinchPreviewScale, setPinchPreviewScale] = useState<number>(1.0);
   const [paperTheme, setPaperTheme] = useState<PdfPaperTheme>(getSavedPdfTheme);
+  const [invertDarkPages, setInvertDarkPages] = useState<boolean>(false);
+  const [enableTextLayer, setEnableTextLayer] = useState<boolean>(getSavedTextLayerEnabled);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [isDownloading, setIsDownloading] = useState<boolean>(false);
   const [showPageJump, setShowPageJump] = useState<boolean>(false);
+  const [showThumbnails, setShowThumbnails] = useState<boolean>(false);
   const [jumpInputValue, setJumpInputValue] = useState<string>('1');
 
-  // Container width measurement via ResizeObserver
+  // Container measurement via ResizeObserver
   const rootRef = useRef<HTMLDivElement | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const [scrollRootEl, setScrollRootEl] = useState<HTMLDivElement | null>(null);
-  const [viewportWidth, setViewportWidth] = useState<number>(() =>
-    typeof window !== 'undefined' ? window.innerWidth : 390
-  );
+  const [viewportSize, setViewportSize] = useState<{ width: number; height: number }>(() => ({
+    width: typeof window !== 'undefined' ? window.innerWidth : 390,
+    height: typeof window !== 'undefined' ? window.innerHeight : 760,
+  }));
 
-  // Page DOM refs for smooth scroll-to-page & active page detection
   const pageRefs = useRef<Map<number, HTMLDivElement>>(new Map());
   const pinchStateRef = useRef<{
     active: boolean;
@@ -335,34 +602,38 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
     }
   }, []);
 
-  // Persist paper theme choice
+  // Persist theme & text-layer toggle
   useEffect(() => {
     try {
       localStorage.setItem(PDF_THEME_STORAGE_KEY, paperTheme);
+      localStorage.setItem(PDF_TEXT_LAYER_KEY, String(enableTextLayer));
     } catch {
       // ignore
     }
-  }, [paperTheme]);
+  }, [paperTheme, enableTextLayer]);
 
-  // Observe scroll viewport width for true responsive fit-to-width
+  // Measure viewport dimensions for Fit Width & Fit Page
   useEffect(() => {
     const el = scrollContainerRef.current;
     if (!el) return;
     setScrollRootEl(el);
 
-    const updateWidth = () => {
+    const updateSize = () => {
       if (el.clientWidth > 0) {
-        setViewportWidth(el.clientWidth);
+        setViewportSize({
+          width: el.clientWidth,
+          height: el.clientHeight || window.innerHeight - 120,
+        });
       }
     };
-    updateWidth();
+    updateSize();
 
-    const ro = new ResizeObserver(updateWidth);
+    const ro = new ResizeObserver(updateSize);
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
 
-  // Sync fullscreen status
+  // Sync fullscreen state
   useEffect(() => {
     const onFsChange = () => {
       setIsFullscreen(Boolean(document.fullscreenElement));
@@ -371,17 +642,42 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
     return () => document.removeEventListener('fullscreenchange', onFsChange);
   }, []);
 
-  // Load PDF document following existing fallback priority
+  // Load PDF document with shared in-memory cache (avoids double-initializing between modal and #pdf-reader)
   useEffect(() => {
     let isMounted = true;
+    const cacheKey = getPdfCacheKey(story);
+
+    const applyLoaded = (doc: any, dims: PageDimension) => {
+      if (!isMounted) return;
+      setBaseDims(dims);
+      setPdfDoc(doc);
+      setTotalPages(doc.numPages || 1);
+      setActivePage(1);
+      setJumpInputValue('1');
+      setErrorMessage(null);
+      setIsLoading(false);
+    };
+
+    // Instant cache hit!
+    if (retryToken === 0 && pdfDocCache.has(cacheKey)) {
+      const entry = pdfDocCache.get(cacheKey)!;
+      entry.lastUsed = Date.now();
+      applyLoaded(entry.doc, entry.baseDims);
+      return () => {
+        isMounted = false;
+      };
+    }
+
     setIsLoading(true);
     setErrorMessage(null);
     setPdfDoc(null);
     setActivePage(1);
     setZoomMultiplier(1.0);
+    setFitMode('width');
+    setLoadingStatus('Checking local cache...');
     ensurePdfWorker();
 
-    const loadPdf = async () => {
+    const loadPdfInternal = async (): Promise<{ doc: any; baseDims: PageDimension } | null> => {
       let loadedDoc: any = null;
 
       // 1. Check local IndexedDB / Memory Cache
@@ -393,6 +689,7 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
           localData.data.byteLength > 0 &&
           !(localData.data as any).detached
         ) {
+          if (isMounted) setLoadingStatus('Opening cached PDF...');
           const loadingTask = pdfjsLib.getDocument({
             data: new Uint8Array(localData.data.slice(0)),
           });
@@ -405,8 +702,9 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
         console.warn('Local PDF cache read notice:', localErr);
       }
 
-      // 2. Remote non-blob URL (with 8s timeout protection + IndexedDB caching for instant re-opens)
+      // 2. Remote non-blob URL (with 8s timeout + background IndexedDB caching)
       if (!loadedDoc && story.pdfUrl && !story.pdfUrl.startsWith('blob:')) {
+        if (isMounted) setLoadingStatus('Fetching PDF document...');
         try {
           const controller = new AbortController();
           const fetchTimer = window.setTimeout(() => controller.abort(), 8000);
@@ -422,7 +720,6 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
                 const docLoaded = await loadingTask.promise;
                 if (docLoaded && docLoaded.numPages > 0) {
                   loadedDoc = docLoaded;
-                  // Cache locally in background so reopening this PDF is instant
                   storePdfLocally(
                     story.id,
                     new Blob([arrayBuf], { type: 'application/pdf' }),
@@ -433,7 +730,6 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
             }
           } catch {
             window.clearTimeout(fetchTimer);
-            // Fallback to pdf.js direct URL loader with 8s timeout (handles CORS cases)
             const loadingTask = pdfjsLib.getDocument({
               url: story.pdfUrl,
               withCredentials: false,
@@ -458,6 +754,7 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
       // 3. Active session blob URL
       if (!loadedDoc && story.pdfUrl && story.pdfUrl.startsWith('blob:')) {
         try {
+          if (isMounted) setLoadingStatus('Loading uploaded PDF...');
           const loadingTask = pdfjsLib.getDocument({
             url: story.pdfUrl,
             withCredentials: false,
@@ -471,9 +768,10 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
         }
       }
 
-      // 4. Synthesize pristine StoryNest PDF on the fly (lazy-loaded jsPDF)
+      // 4. Synthesize pristine StoryNest PDF on the fly
       if (!loadedDoc) {
         try {
+          if (isMounted) setLoadingStatus('Typesetting StoryNest PDF edition...');
           const { generateStoryPdfUint8Array } = await import('../utils/pdfGenerator');
           const generatedBytes = generateStoryPdfUint8Array(story);
           const loadingTask = pdfjsLib.getDocument({
@@ -488,41 +786,49 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
         }
       }
 
-      if (!isMounted) return;
+      if (!loadedDoc) return null;
 
-      if (loadedDoc) {
-        try {
-          const firstPage = await loadedDoc.getPage(1);
-          const vp = firstPage.getViewport({ scale: 1 });
-          if (isMounted) {
-            setBaseDims({ width: vp.width || 595, height: vp.height || 842 });
-          }
-        } catch {
-          // fallback to standard A4
-        }
-
-        if (isMounted) {
-          setPdfDoc(loadedDoc);
-          setTotalPages(loadedDoc.numPages || 1);
-          setActivePage(1);
-          setJumpInputValue('1');
-          setIsLoading(false);
-        }
-      } else {
-        setErrorMessage('Unable to render PDF document for this story. You can try again or switch to the Web Reader.');
-        setIsLoading(false);
+      let dims: PageDimension = { width: 595, height: 842 };
+      try {
+        const firstPage = await loadedDoc.getPage(1);
+        const vp = firstPage.getViewport({ scale: 1 });
+        dims = { width: vp.width || 595, height: vp.height || 842 };
+      } catch {
+        // default A4
       }
+
+      setCachedPdfDoc(cacheKey, loadedDoc, dims);
+      return { doc: loadedDoc, baseDims: dims };
     };
 
-    loadPdf();
+    let promise = retryToken === 0 ? pdfInFlightCache.get(cacheKey) : undefined;
+    if (!promise) {
+      promise = loadPdfInternal().finally(() => {
+        pdfInFlightCache.delete(cacheKey);
+      });
+      pdfInFlightCache.set(cacheKey, promise);
+    }
+
+    promise.then((res) => {
+      if (!isMounted) return;
+      if (res) {
+        applyLoaded(res.doc, res.baseDims);
+      } else {
+        setErrorMessage(
+          'Unable to render PDF document for this story. You can try again or switch to the Web Reader.'
+        );
+        setIsLoading(false);
+      }
+    });
 
     return () => {
       isMounted = false;
     };
   }, [story.id, story.pdfUrl, retryToken]);
 
-  // Track active page while smoothly scrolling through continuous pages
+  // Track active page while scrolling in continuous mode
   useEffect(() => {
+    if (viewMode !== 'continuous') return;
     const scroller = scrollContainerRef.current;
     if (!scroller || totalPages <= 0) return;
 
@@ -559,40 +865,108 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
       scroller.removeEventListener('scroll', handleScroll);
       if (rafId !== null) window.cancelAnimationFrame(rafId);
     };
-  }, [totalPages]);
+  }, [totalPages, viewMode]);
 
   const scrollToPage = useCallback(
     (pageNum: number) => {
-      const clamped = Math.max(1, Math.min(totalPages, pageNum));
+      const clamped = Math.max(1, Math.min(totalPages || 1, pageNum));
+      setActivePage(clamped);
+      setJumpInputValue(String(clamped));
+      setShowPageJump(false);
+
+      if (viewMode === 'single') {
+        scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'auto' });
+        return;
+      }
+
       const el = pageRefs.current.get(clamped);
       if (el && scrollContainerRef.current) {
         const scroller = scrollContainerRef.current;
         const targetTop = el.offsetTop - 16;
         scroller.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
-        setActivePage(clamped);
-        setJumpInputValue(String(clamped));
       }
-      setShowPageJump(false);
     },
-    [totalPages]
+    [totalPages, viewMode]
   );
 
-  // Zoom controls
+  // Zoom controls (75% to 200% via buttons, up to 250% via pinch)
   const handleZoomIn = useCallback(() => {
-    setZoomMultiplier((z) => Math.min(2.6, +(z + 0.25).toFixed(2)));
+    setZoomMultiplier((z) => Math.min(2.0, +(z + 0.25).toFixed(2)));
   }, []);
 
   const handleZoomOut = useCallback(() => {
-    setZoomMultiplier((z) => Math.max(0.7, +(z - 0.25).toFixed(2)));
+    setZoomMultiplier((z) => Math.max(0.75, +(z - 0.25).toFixed(2)));
   }, []);
 
-  const handleFitWidth = useCallback(() => {
+  const handleResetFit = useCallback(() => {
+    setZoomMultiplier(1.0);
+  }, []);
+
+  const handleToggleFitMode = useCallback(() => {
+    setFitMode((m) => (m === 'width' ? 'page' : 'width'));
     setZoomMultiplier(1.0);
   }, []);
 
   const handleDoubleTap = useCallback(() => {
-    setZoomMultiplier((z) => (Math.abs(z - 1.0) < 0.12 ? 1.65 : 1.0));
+    setZoomMultiplier((z) => (Math.abs(z - 1.0) < 0.12 ? 1.5 : 1.0));
   }, []);
+
+  // Keyboard shortcuts
+  useEffect(() => {
+    if (isLoading || errorMessage || totalPages <= 0) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+      if (e.key === 'Escape') {
+        if (showPageJump) {
+          e.stopPropagation();
+          setShowPageJump(false);
+        } else if (showThumbnails) {
+          e.stopPropagation();
+          setShowThumbnails(false);
+        }
+        return;
+      }
+
+      if (e.key === 'ArrowRight' || e.key === 'PageDown') {
+        if (viewMode === 'single' || e.key === 'PageDown') {
+          e.preventDefault();
+          scrollToPage(activePage + 1);
+        }
+      } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+        if (viewMode === 'single' || e.key === 'PageUp') {
+          e.preventDefault();
+          scrollToPage(activePage - 1);
+        }
+      } else if (e.key === '+' || e.key === '=') {
+        e.preventDefault();
+        handleZoomIn();
+      } else if (e.key === '-') {
+        e.preventDefault();
+        handleZoomOut();
+      } else if (e.key === '0') {
+        e.preventDefault();
+        handleResetFit();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, [
+    isLoading,
+    errorMessage,
+    totalPages,
+    activePage,
+    viewMode,
+    showPageJump,
+    showThumbnails,
+    scrollToPage,
+    handleZoomIn,
+    handleZoomOut,
+    handleResetFit,
+  ]);
 
   // Two-finger pinch-to-zoom handler
   const getTouchDistance = (touches: React.TouchList) => {
@@ -615,14 +989,14 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
     if (e.touches.length === 2 && pinchStateRef.current.active && pinchStateRef.current.startDist > 0) {
       const currentDist = getTouchDistance(e.touches);
       const ratio = currentDist / pinchStateRef.current.startDist;
-      const clampedNext = Math.max(0.7, Math.min(2.6, pinchStateRef.current.startZoom * ratio));
+      const clampedNext = Math.max(0.75, Math.min(2.5, pinchStateRef.current.startZoom * ratio));
       setPinchPreviewScale(clampedNext / zoomMultiplier);
     }
   };
 
   const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
     if (pinchStateRef.current.active && e.touches.length < 2) {
-      const committed = Math.max(0.7, Math.min(2.6, +(zoomMultiplier * pinchPreviewScale).toFixed(2)));
+      const committed = Math.max(0.75, Math.min(2.5, +(zoomMultiplier * pinchPreviewScale).toFixed(2)));
       pinchStateRef.current.active = false;
       setPinchPreviewScale(1.0);
       if (Math.abs(committed - zoomMultiplier) > 0.04) {
@@ -633,9 +1007,9 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
 
   const toggleFullscreen = () => {
     if (!document.fullscreenElement) {
-      rootRef.current?.requestFullscreen().catch(() => {});
+      rootRef.current?.requestFullscreen?.().catch(() => {});
     } else {
-      document.exitFullscreen().catch(() => {});
+      document.exitFullscreen?.().catch(() => {});
     }
   };
 
@@ -657,22 +1031,65 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
     setPaperTheme((curr) => (curr === 'day' ? 'sepia' : curr === 'sepia' ? 'night' : 'day'));
   };
 
-  // Compute exact responsive fit-width target in CSS px
-  const isNarrowMobile = viewportWidth < 640;
+  // Compute baseline fit dimensions (Fit Width vs Fit Page)
+  const isNarrowMobile = viewportSize.width < 640;
   const horizontalGutter = isNarrowMobile ? 16 : 48;
-  const maxComfortableFitWidth = isNarrowMobile
-    ? Math.max(260, viewportWidth - horizontalGutter)
-    : Math.min(860, Math.max(320, viewportWidth - horizontalGutter));
+  const fitWidthBase = isNarrowMobile
+    ? Math.max(260, viewportSize.width - horizontalGutter)
+    : Math.min(820, Math.max(320, viewportSize.width - horizontalGutter));
 
-  const targetPageWidth = Math.round(maxComfortableFitWidth * zoomMultiplier);
+  const pageAspect = (baseDims.height || 842) / (baseDims.width || 595);
+  const fitPageWidth = Math.max(
+    240,
+    Math.round(((viewportSize.height || 640) - (isNarrowMobile ? 56 : 72)) / pageAspect)
+  );
+  const baselineWidth = fitMode === 'page' ? Math.min(fitWidthBase, fitPageWidth) : fitWidthBase;
+  const targetPageWidth = Math.round(baselineWidth * zoomMultiplier);
   const progressPercent = totalPages > 0 ? Math.min(100, Math.round((activePage / totalPages) * 100)) : 0;
 
-  const viewportBackdropClass =
+  // Cohesive surface theme tokens matching Day / Sepia / Night across header, backdrop, drawers, and bottom bar
+  const themeTokens =
     paperTheme === 'sepia'
-      ? 'bg-[#1a1510]'
+      ? {
+          shell: 'bg-[#e2d2b4] text-[#2b1f12]',
+          bar: 'bg-[#f4e8d2]/95 border-[#d5bc92] text-[#2b1f12]',
+          backdrop: 'bg-[#e2d2b4]',
+          surface: 'bg-[#ecddc1] border-[#cfb383] text-[#2b1f12]',
+          button: 'bg-[#efe1c8] hover:bg-[#e5d2b0] border-[#cfb383] text-[#3a2a19]',
+          buttonGhost: 'text-[#4a3723] hover:text-[#2b1f12] hover:bg-[#e4d2b2]/80',
+          muted: 'text-[#5b432a]',
+          progressTrack: 'bg-[#d8c19a]',
+          popover: 'bg-[#f7ecda] border-[#cfb383] text-[#2b1f12]',
+          input: 'bg-[#fff9ef] border-[#cfb383] text-[#2b1f12]',
+          drawer: 'bg-[#f1e4cd] border-[#d5bc92] text-[#2b1f12]',
+        }
       : paperTheme === 'night'
-        ? 'bg-[#04060c]'
-        : 'bg-[#090d16]';
+        ? {
+            shell: 'bg-[#0a0c11] text-slate-100',
+            bar: 'bg-[#10131a]/95 border-slate-800/90 text-slate-100',
+            backdrop: 'bg-[#0a0c11]',
+            surface: 'bg-[#171b24] border-slate-700/80 text-slate-200',
+            button: 'bg-[#181c26] hover:bg-[#232836] border-slate-700/80 text-slate-200',
+            buttonGhost: 'text-slate-300 hover:text-white hover:bg-slate-800/80',
+            muted: 'text-slate-400',
+            progressTrack: 'bg-slate-900',
+            popover: 'bg-[#141821] border-slate-700/90 text-slate-100',
+            input: 'bg-[#0b0e14] border-slate-700 text-slate-100',
+            drawer: 'bg-[#0e1118] border-slate-800/90 text-slate-100',
+          }
+        : {
+            shell: 'bg-[#e6eaf0] text-slate-900',
+            bar: 'bg-white/95 border-slate-200/90 text-slate-900',
+            backdrop: 'bg-[#e6eaf0]',
+            surface: 'bg-slate-100 border-slate-200 text-slate-800',
+            button: 'bg-slate-100 hover:bg-slate-200/90 border-slate-300/90 text-slate-800',
+            buttonGhost: 'text-slate-600 hover:text-slate-950 hover:bg-slate-100',
+            muted: 'text-slate-600',
+            progressTrack: 'bg-slate-200',
+            popover: 'bg-white border-slate-300 text-slate-900',
+            input: 'bg-slate-50 border-slate-300 text-slate-900',
+            drawer: 'bg-[#f8fafc] border-slate-200 text-slate-900',
+          };
 
   const paperThemeMeta = {
     day: { label: 'Day', icon: <Sun className="w-4 h-4" /> },
@@ -681,68 +1098,90 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
   };
 
   const pageNumbers = Array.from({ length: totalPages }, (_, i) => i + 1);
+  const visiblePageNumbers = viewMode === 'single' ? [activePage] : pageNumbers;
 
   return (
     <div
       ref={rootRef}
-      className={`relative flex flex-col w-full bg-[#070b14] text-slate-100 overflow-hidden ${
-        mode === 'page' ? 'h-dvh' : 'h-full rounded-none sm:rounded-2xl border-0 sm:border sm:border-slate-800/90'
+      className={`relative flex flex-col w-full overflow-hidden transition-colors duration-200 ${themeTokens.shell} ${
+        mode === 'page'
+          ? 'h-dvh'
+          : 'h-full rounded-none sm:rounded-2xl border-0 sm:border sm:border-slate-700/60'
       }`}
     >
-      {/* Thin Top Reading Progress Bar */}
-      <div className="h-0.5 w-full bg-slate-900 shrink-0">
+      {/* Reading Progress Bar */}
+      <div className={`h-0.5 w-full shrink-0 ${themeTokens.progressTrack}`}>
         <div
           className="h-full bg-amber-500 transition-[width] duration-200"
           style={{ width: `${progressPercent}%` }}
         />
       </div>
 
-      {/* Slim Single Top Header (52px mobile / 56px desktop) */}
-      <header className="h-[52px] sm:h-14 px-2.5 sm:px-5 bg-[#0b111e]/95 backdrop-blur-md border-b border-slate-800/80 flex items-center justify-between gap-2 shrink-0 z-30">
-        {/* Left: Back / Close & Story Title */}
-        <div className="flex items-center gap-2 min-w-0 flex-1">
+      {/* Slim Single Top Header */}
+      <header
+        className={`h-[52px] sm:h-14 px-2 sm:px-4 backdrop-blur-md border-b flex items-center justify-between gap-2 shrink-0 z-30 transition-colors duration-200 ${themeTokens.bar}`}
+      >
+        {/* Left: Back/Close + Title */}
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
           <button
             type="button"
             onClick={onBack}
-            className="min-h-[44px] min-w-[44px] sm:min-w-0 sm:px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-slate-200 hover:text-white flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors shrink-0 active:scale-95"
+            className={`min-h-[40px] min-w-[40px] sm:min-w-0 sm:px-2.5 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors shrink-0 active:scale-95 ${themeTokens.button}`}
             aria-label={mode === 'modal' ? 'Close PDF reader' : 'Back to Story Reader'}
             title={mode === 'modal' ? 'Close PDF Reader' : 'Back to Story Reader'}
           >
             {mode === 'modal' ? <X className="w-4 h-4" /> : <ArrowLeft className="w-4 h-4" />}
             <span className="hidden sm:inline whitespace-nowrap">
-              {mode === 'modal' ? 'Close' : 'Back to Story'}
+              {mode === 'modal' ? 'Close' : 'Back'}
             </span>
           </button>
 
+          {!isLoading && !errorMessage && totalPages > 1 && (
+            <button
+              type="button"
+              onClick={() => setShowThumbnails((v) => !v)}
+              className={`min-h-[40px] min-w-[40px] rounded-xl border flex items-center justify-center transition-colors shrink-0 ${
+                showThumbnails
+                  ? 'bg-amber-500 text-slate-950 border-amber-500'
+                  : themeTokens.button
+              }`}
+              aria-label="Toggle page thumbnails"
+              aria-pressed={showThumbnails}
+              title="Page Thumbnails"
+            >
+              <LayoutGrid className="w-4 h-4" />
+            </button>
+          )}
+
           <div className="min-w-0 flex-1">
-            <h2 className="text-sm font-serif-heading font-semibold text-slate-100 truncate">
-              {story.title}
-            </h2>
-            <p className="text-xs text-slate-400 truncate">
+            <h2 className="text-sm font-serif-heading font-semibold truncate">{story.title}</h2>
+            <p className={`text-[11px] truncate ${themeTokens.muted}`}>
               {story.author}
-              {totalPages > 0 && !isLoading ? ` · ${totalPages} ${totalPages === 1 ? 'page' : 'pages'}` : ''}
+              {totalPages > 0 && !isLoading
+                ? ` · ${totalPages} ${totalPages === 1 ? 'page' : 'pages'}`
+                : ''}
             </p>
           </div>
         </div>
 
-        {/* Desktop Center: Paper Mode + Zoom Controls + Page Jump */}
+        {/* Desktop Center: Paper Theme, Night Cover Toggle, Zoom, Fit, View Mode, Prev/Next Page */}
         {!isLoading && !errorMessage && totalPages > 0 && (
-          <div className="hidden md:flex items-center gap-2 shrink-0">
+          <div className="hidden lg:flex items-center gap-1.5 shrink-0">
             {/* Paper Mode Segmented Control */}
             <div
-              className="flex items-center bg-slate-900/90 p-0.5 rounded-lg border border-slate-800"
+              className={`flex items-center p-0.5 rounded-lg border ${themeTokens.surface}`}
               role="group"
-              aria-label="PDF reading paper mode"
+              aria-label="PDF paper mode"
             >
               {(['day', 'sepia', 'night'] as PdfPaperTheme[]).map((t) => (
                 <button
                   key={t}
                   type="button"
                   onClick={() => setPaperTheme(t)}
-                  className={`px-2.5 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                  className={`px-2 py-1 rounded-md text-xs font-medium flex items-center gap-1 transition-colors whitespace-nowrap ${
                     paperTheme === t
                       ? 'bg-amber-500 text-slate-950 font-semibold'
-                      : 'text-slate-300 hover:text-white hover:bg-slate-800/70'
+                      : themeTokens.buttonGhost
                   }`}
                 >
                   {paperThemeMeta[t].icon}
@@ -751,60 +1190,135 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
               ))}
             </div>
 
+            {/* Night Cover Inversion Toggle */}
+            {paperTheme === 'night' && (
+              <button
+                type="button"
+                onClick={() => setInvertDarkPages((v) => !v)}
+                className={`px-2 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-1 transition-colors whitespace-nowrap ${
+                  invertDarkPages
+                    ? 'bg-amber-500/20 border-amber-500/50 text-amber-300'
+                    : themeTokens.button
+                }`}
+                aria-pressed={invertDarkPages}
+                title="By default, dark cover pages stay un-inverted in Night mode. Toggle to invert all pages."
+              >
+                <Contrast className="w-3.5 h-3.5" />
+                <span>{invertDarkPages ? 'Invert all' : 'Invert text'}</span>
+              </button>
+            )}
+
             {/* Zoom Controls */}
-            <div className="flex items-center bg-slate-900/90 p-0.5 rounded-lg border border-slate-800">
+            <div className={`flex items-center p-0.5 rounded-lg border ${themeTokens.surface}`}>
               <button
                 type="button"
                 onClick={handleZoomOut}
-                disabled={zoomMultiplier <= 0.7}
-                className="p-1.5 text-slate-300 hover:text-white rounded-md hover:bg-slate-800 disabled:opacity-35 transition-colors"
+                disabled={zoomMultiplier <= 0.75}
+                className={`p-1.5 rounded-md disabled:opacity-35 transition-colors ${themeTokens.buttonGhost}`}
                 aria-label="Zoom out"
-                title="Zoom Out"
+                title="Zoom Out (-)"
               >
-                <ZoomOut className="w-4 h-4" />
+                <ZoomOut className="w-3.5 h-3.5" />
               </button>
               <button
                 type="button"
-                onClick={handleFitWidth}
-                className="px-2 py-1 text-xs font-mono tabular-nums text-slate-200 hover:text-amber-400 transition-colors whitespace-nowrap"
-                title="Reset to Fit Width"
+                onClick={handleToggleFitMode}
+                className="px-2 py-1 text-xs font-mono tabular-nums hover:text-amber-500 transition-colors whitespace-nowrap"
+                title="Toggle Fit Width / Fit Page (0 resets zoom)"
               >
-                {Math.abs(zoomMultiplier - 1) < 0.03 ? 'Fit' : `${Math.round(zoomMultiplier * 100)}%`}
+                {Math.abs(zoomMultiplier - 1) < 0.03
+                  ? fitMode === 'page'
+                    ? 'Fit Pg'
+                    : 'Fit'
+                  : `${Math.round(zoomMultiplier * 100)}%`}
               </button>
               <button
                 type="button"
                 onClick={handleZoomIn}
-                disabled={zoomMultiplier >= 2.6}
-                className="p-1.5 text-slate-300 hover:text-white rounded-md hover:bg-slate-800 disabled:opacity-35 transition-colors"
+                disabled={zoomMultiplier >= 2.0}
+                className={`p-1.5 rounded-md disabled:opacity-35 transition-colors ${themeTokens.buttonGhost}`}
                 aria-label="Zoom in"
-                title="Zoom In"
+                title="Zoom In (+)"
               >
-                <ZoomIn className="w-4 h-4" />
+                <ZoomIn className="w-3.5 h-3.5" />
               </button>
             </div>
 
-            {/* Live Page Counter / Jump Trigger */}
+            {/* Prev / Page Counter / Next */}
+            <div className={`flex items-center p-0.5 rounded-lg border ${themeTokens.surface}`}>
+              <button
+                type="button"
+                disabled={activePage <= 1}
+                onClick={() => scrollToPage(activePage - 1)}
+                className={`p-1.5 rounded-md disabled:opacity-35 transition-colors ${themeTokens.buttonGhost}`}
+                aria-label="Previous page"
+                title="Previous page (Left Arrow / Page Up)"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setJumpInputValue(String(activePage));
+                  setShowPageJump((v) => !v);
+                }}
+                className="px-2 py-1 text-xs font-mono tabular-nums hover:text-amber-500 transition-colors whitespace-nowrap"
+                title="Jump to page"
+                aria-label={`Page ${activePage} of ${totalPages}. Click to jump.`}
+              >
+                <span className="text-amber-500 font-bold">{activePage}</span> / {totalPages}
+              </button>
+              <button
+                type="button"
+                disabled={activePage >= totalPages}
+                onClick={() => scrollToPage(activePage + 1)}
+                className={`p-1.5 rounded-md disabled:opacity-35 transition-colors ${themeTokens.buttonGhost}`}
+                aria-label="Next page"
+                title="Next page (Right Arrow / Page Down)"
+              >
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            {/* View mode (Continuous / Single) & Text Layer toggle */}
             <button
               type="button"
-              onClick={() => {
-                setJumpInputValue(String(activePage));
-                setShowPageJump((v) => !v);
-              }}
-              className="px-3 py-1.5 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-800 text-xs font-mono tabular-nums text-slate-200 transition-colors whitespace-nowrap"
-              title="Jump to page"
+              onClick={() => setViewMode((m) => (m === 'continuous' ? 'single' : 'continuous'))}
+              className={`p-1.5 rounded-lg border transition-colors ${themeTokens.button}`}
+              aria-label={viewMode === 'continuous' ? 'Switch to single page view' : 'Switch to continuous scroll'}
+              title={viewMode === 'continuous' ? 'Continuous Scroll (click for Single Page)' : 'Single Page (click for Continuous Scroll)'}
             >
-              <span className="text-amber-400 font-bold">{activePage}</span> / {totalPages}
+              {viewMode === 'continuous' ? (
+                <Rows3 className="w-4 h-4" />
+              ) : (
+                <Columns2 className="w-4 h-4" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setEnableTextLayer((v) => !v)}
+              className={`p-1.5 rounded-lg border transition-colors ${
+                enableTextLayer
+                  ? 'bg-amber-500/20 border-amber-500/50 text-amber-500'
+                  : themeTokens.button
+              }`}
+              aria-pressed={enableTextLayer}
+              aria-label={enableTextLayer ? 'Disable text selection' : 'Enable text selection'}
+              title={enableTextLayer ? 'Text selection enabled' : 'Enable selectable text'}
+            >
+              <MousePointerClick className="w-4 h-4" />
             </button>
           </div>
         )}
 
-        {/* Right: Download + Fullscreen */}
+        {/* Right: Download + Fullscreen (both modal and page modes) */}
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={handleDownload}
             disabled={isDownloading}
-            className="min-h-[44px] min-w-[44px] sm:min-w-0 sm:px-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs flex items-center justify-center gap-1.5 transition-all shadow-sm disabled:opacity-60 active:scale-95"
+            className="min-h-[40px] min-w-[40px] sm:min-w-0 sm:px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs flex items-center justify-center gap-1.5 transition-all shadow-sm disabled:opacity-60 active:scale-95"
             aria-label="Download PDF"
             title="Download PDF"
           >
@@ -813,30 +1327,182 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
             ) : (
               <Download className="w-4 h-4" />
             )}
-            <span className="hidden lg:inline whitespace-nowrap">Download PDF</span>
+            <span className="hidden xl:inline whitespace-nowrap">Download PDF</span>
           </button>
 
           <button
             type="button"
             onClick={toggleFullscreen}
-            className="hidden sm:flex min-h-[40px] min-w-[40px] items-center justify-center text-slate-300 hover:text-white rounded-xl hover:bg-slate-800/80 transition-colors"
+            className={`min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border transition-colors ${themeTokens.button}`}
             aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-            title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
+            title={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
           >
             {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
           </button>
         </div>
       </header>
 
+      {/* Main Content Area (Optional Thumbnail Drawer + Scrollable PDF Stage) */}
+      <div className="relative flex-1 flex min-h-0 overflow-hidden">
+        {/* Collapsible Thumbnail Drawer */}
+        {showThumbnails && !isLoading && !errorMessage && pdfDoc && totalPages > 0 && (
+          <aside
+            aria-label="Page thumbnails"
+            className={`w-36 sm:w-44 shrink-0 border-r overflow-y-auto p-2.5 space-y-2 z-20 transition-colors duration-200 ${themeTokens.drawer}`}
+          >
+            <div className="flex items-center justify-between px-1 pb-1">
+              <span className={`text-[11px] font-semibold uppercase tracking-wider ${themeTokens.muted}`}>
+                Pages
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowThumbnails(false)}
+                className={`p-1 rounded-lg ${themeTokens.buttonGhost}`}
+                aria-label="Close thumbnails"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <div className="space-y-2">
+              {pageNumbers.map((n) => (
+                <ThumbnailItem
+                  key={`thumb-${n}`}
+                  pdfDoc={pdfDoc}
+                  pageNumber={n}
+                  isActive={n === activePage}
+                  paperTheme={paperTheme}
+                  onSelect={(p) => {
+                    scrollToPage(p);
+                    if (isNarrowMobile) setShowThumbnails(false);
+                  }}
+                />
+              ))}
+            </div>
+          </aside>
+        )}
+
+        {/* Scrollable PDF Stage — block w-max min-w-full with mx-auto pages prevents left/right edge clipping at >100% zoom */}
+        <div
+          ref={scrollContainerRef}
+          onTouchStart={handleTouchStart}
+          onTouchMove={handleTouchMove}
+          onTouchEnd={handleTouchEnd}
+          className={`flex-1 min-w-0 overflow-x-auto overflow-y-auto overscroll-contain transition-colors duration-200 ${themeTokens.backdrop}`}
+          style={{ WebkitOverflowScrolling: 'touch' }}
+        >
+          {/* Page-shaped Skeleton Loading State */}
+          {isLoading && (
+            <div className="w-full h-full flex flex-col items-center justify-start px-4 py-6 sm:py-8">
+              <div
+                style={{ width: `${Math.min(540, Math.max(260, fitWidthBase))}px` }}
+                className={`aspect-[3/4] max-h-[65vh] rounded-lg border p-8 flex flex-col justify-between shadow-lg animate-pulse ${
+                  paperTheme === 'night'
+                    ? 'bg-[#141720] border-slate-800'
+                    : paperTheme === 'sepia'
+                      ? 'bg-[#fbf3e4] border-[#d6c2a0]'
+                      : 'bg-white border-slate-300'
+                }`}
+              >
+                <div className="space-y-4">
+                  <div className="h-5 w-2/3 mx-auto rounded bg-slate-400/25" />
+                  <div className="h-3 w-1/3 mx-auto rounded bg-slate-400/20" />
+                  <div className="space-y-2.5 pt-6">
+                    <div className="h-3 w-full rounded bg-slate-400/20" />
+                    <div className="h-3 w-11/12 rounded bg-slate-400/20" />
+                    <div className="h-3 w-full rounded bg-slate-400/20" />
+                    <div className="h-3 w-4/5 rounded bg-slate-400/20" />
+                  </div>
+                </div>
+                <div className="flex flex-col items-center gap-2 text-center">
+                  <Loader2 className="w-6 h-6 text-amber-500 animate-spin" />
+                  <p className={`text-xs font-medium ${themeTokens.muted}`}>{loadingStatus}</p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Error State */}
+          {errorMessage && !isLoading && (
+            <div className="flex items-center justify-center h-full min-h-[320px] p-5">
+              <div
+                className={`max-w-md w-full p-6 rounded-2xl border text-center space-y-4 shadow-2xl ${themeTokens.popover}`}
+              >
+                <AlertCircle className="w-9 h-9 text-rose-500 mx-auto" />
+                <div className="space-y-1.5">
+                  <h3 className="font-serif-heading text-lg font-bold">PDF Document Unavailable</h3>
+                  <p className={`text-sm leading-relaxed ${themeTokens.muted}`}>{errorMessage}</p>
+                </div>
+                <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setRetryToken((t) => t + 1)}
+                    className="min-h-[44px] px-4 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm rounded-xl transition-colors flex items-center justify-center gap-2"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    <span>Retry PDF</span>
+                  </button>
+                  {onOpenWebReader && (
+                    <button
+                      type="button"
+                      onClick={onOpenWebReader}
+                      className={`min-h-[44px] px-4 py-2.5 border font-medium text-sm rounded-xl transition-colors ${themeTokens.button}`}
+                    >
+                      Read in Web Reader
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Page Stack — block layout guarantees horizontal scrollbar reaches full left & right edges cleanly */}
+          {!isLoading && !errorMessage && pdfDoc && totalPages > 0 && (
+            <div
+              className="block min-w-full w-max px-2 sm:px-6 pt-3 sm:pt-6 pb-8 sm:pb-10 space-y-3 sm:space-y-5 origin-top"
+              style={
+                pinchPreviewScale !== 1
+                  ? {
+                      transform: `scale(${pinchPreviewScale})`,
+                      transition: 'none',
+                    }
+                  : undefined
+              }
+            >
+              {visiblePageNumbers.map((pageNum) => (
+                <PdfPageCanvas
+                  key={`${story.id}-${pageNum}`}
+                  pdfDoc={pdfDoc}
+                  pageNumber={pageNum}
+                  totalPages={totalPages}
+                  baseWidth={baseDims.width}
+                  baseHeight={baseDims.height}
+                  targetWidth={targetPageWidth}
+                  paperTheme={paperTheme}
+                  invertDarkPages={invertDarkPages}
+                  enableTextLayer={enableTextLayer}
+                  scrollRoot={scrollRootEl}
+                  shouldUnloadOffscreen={viewMode === 'continuous' && totalPages > 14}
+                  forceRender={viewMode === 'single'}
+                  onRegisterRef={registerPageRef}
+                  onDoubleTap={handleDoubleTap}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
       {/* Page Jump Popover */}
       {showPageJump && totalPages > 0 && (
-        <div className="absolute right-3 md:right-24 bottom-16 md:bottom-auto md:top-16 z-40 w-64 p-4 rounded-2xl bg-[#0f172a] border border-slate-700/90 shadow-2xl space-y-3">
+        <div
+          className={`absolute right-3 lg:right-28 bottom-16 lg:bottom-auto lg:top-16 z-40 w-64 p-4 rounded-2xl border shadow-2xl space-y-3 ${themeTokens.popover}`}
+        >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-200">Jump to Page</span>
+            <span className="text-xs font-semibold">Jump to Page</span>
             <button
               type="button"
               onClick={() => setShowPageJump(false)}
-              className="p-1 text-slate-400 hover:text-white rounded-lg"
+              className={`p-1 rounded-lg ${themeTokens.buttonGhost}`}
               aria-label="Close page jump"
             >
               <X className="w-4 h-4" />
@@ -847,10 +1513,10 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
               type="button"
               disabled={activePage <= 1}
               onClick={() => scrollToPage(activePage - 1)}
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-35 text-slate-200"
+              className={`min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border disabled:opacity-35 ${themeTokens.button}`}
               aria-label="Previous page"
             >
-              <ChevronUp className="w-4 h-4" />
+              <ChevronLeft className="w-4 h-4" />
             </button>
             <form
               onSubmit={(e) => {
@@ -866,12 +1532,12 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
                 max={totalPages}
                 value={jumpInputValue}
                 onChange={(e) => setJumpInputValue(e.target.value)}
-                className="w-full min-h-[44px] bg-slate-950 border border-slate-700 rounded-xl px-3 text-base sm:text-sm font-mono tabular-nums text-center text-slate-100 focus:outline-none focus:border-amber-500"
+                className={`w-full min-h-[40px] border rounded-xl px-2 text-base sm:text-sm font-mono tabular-nums text-center focus:outline-none focus:border-amber-500 ${themeTokens.input}`}
                 aria-label="Page number"
               />
               <button
                 type="submit"
-                className="min-h-[44px] px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs shrink-0"
+                className="min-h-[40px] px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs shrink-0"
               >
                 Go
               </button>
@@ -880,10 +1546,10 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
               type="button"
               disabled={activePage >= totalPages}
               onClick={() => scrollToPage(activePage + 1)}
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-35 text-slate-200"
+              className={`min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border disabled:opacity-35 ${themeTokens.button}`}
               aria-label="Next page"
             >
-              <ChevronDown className="w-4 h-4" />
+              <ChevronRight className="w-4 h-4" />
             </button>
           </div>
           <input
@@ -895,161 +1561,106 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
             className="w-full accent-amber-500 cursor-pointer"
             aria-label="Scroll to page"
           />
+          {paperTheme === 'night' && (
+            <button
+              type="button"
+              onClick={() => setInvertDarkPages((v) => !v)}
+              className={`w-full py-2 px-3 rounded-xl border text-xs font-medium flex items-center justify-center gap-1.5 ${
+                invertDarkPages
+                  ? 'bg-amber-500/20 border-amber-500/50 text-amber-500'
+                  : themeTokens.button
+              }`}
+              aria-pressed={invertDarkPages}
+            >
+              <Contrast className="w-3.5 h-3.5" />
+              <span>{invertDarkPages ? 'Inverting all pages' : 'Preserve dark cover pages'}</span>
+            </button>
+          )}
         </div>
       )}
 
-      {/* Main Continuous Vertical Scroll PDF Viewport */}
-      <div
-        ref={scrollContainerRef}
-        onTouchStart={handleTouchStart}
-        onTouchMove={handleTouchMove}
-        onTouchEnd={handleTouchEnd}
-        className={`flex-1 overflow-auto overscroll-contain transition-colors duration-200 ${viewportBackdropClass}`}
-        style={{ WebkitOverflowScrolling: 'touch' }}
-      >
-        {/* Loading State */}
-        {isLoading && (
-          <div className="flex flex-col items-center justify-center h-full min-h-[320px] px-6 text-center space-y-4">
-            <Loader2 className="w-9 h-9 text-amber-400 animate-spin" />
-            <div className="space-y-1">
-              <p className="text-sm font-medium text-slate-200">
-                Preparing PDF document...
-              </p>
-              <p className="text-xs text-slate-400 max-w-xs mx-auto">
-                Fitting pages cleanly for your screen
-              </p>
-            </div>
-          </div>
-        )}
-
-        {/* Error State */}
-        {errorMessage && !isLoading && (
-          <div className="flex items-center justify-center h-full min-h-[320px] p-5">
-            <div className="max-w-md w-full p-6 rounded-2xl bg-[#0b111e] border border-rose-500/35 text-center space-y-4 shadow-2xl">
-              <AlertCircle className="w-9 h-9 text-rose-400 mx-auto" />
-              <div className="space-y-1.5">
-                <h3 className="font-serif-heading text-lg font-bold text-slate-100">
-                  PDF Document Unavailable
-                </h3>
-                <p className="text-sm text-slate-300 leading-relaxed">{errorMessage}</p>
-              </div>
-              <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setRetryToken((t) => t + 1)}
-                  className="min-h-[44px] px-4 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm rounded-xl transition-colors flex items-center justify-center gap-2"
-                >
-                  <RotateCcw className="w-4 h-4" />
-                  <span>Retry PDF</span>
-                </button>
-                {onOpenWebReader && (
-                  <button
-                    type="button"
-                    onClick={onOpenWebReader}
-                    className="min-h-[44px] px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium text-sm rounded-xl transition-colors"
-                  >
-                    Read in Web Reader
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Continuous Vertical Stack of PDF Pages */}
-        {!isLoading && !errorMessage && pdfDoc && totalPages > 0 && (
-          <div
-            className="min-w-full w-max mx-auto px-2 sm:px-6 py-3 sm:py-6 flex flex-col items-center gap-3 sm:gap-5 origin-top"
-            style={
-              pinchPreviewScale !== 1
-                ? {
-                    transform: `scale(${pinchPreviewScale})`,
-                    transition: 'none',
-                  }
-                : undefined
-            }
-          >
-            {pageNumbers.map((pageNum) => (
-              <PdfPageCanvas
-                key={`${story.id}-${pageNum}`}
-                pdfDoc={pdfDoc}
-                pageNumber={pageNum}
-                baseWidth={baseDims.width}
-                baseHeight={baseDims.height}
-                targetWidth={targetPageWidth}
-                paperTheme={paperTheme}
-                scrollRoot={scrollRootEl}
-                shouldUnloadOffscreen={totalPages > 14}
-                onRegisterRef={registerPageRef}
-                onDoubleTap={handleDoubleTap}
-              />
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Mobile Thumb-Zone Bottom Control Bar (< md) — Compact 54px for <=15% sticky budget */}
+      {/* Mobile/Tablet Bottom Bar (< lg) — cleanly outside scroll stage so scrollbars never collide */}
       {!isLoading && !errorMessage && totalPages > 0 && (
-        <div className="md:hidden h-[54px] px-2 bg-[#0b111e]/95 backdrop-blur-md border-t border-slate-800/80 flex items-center justify-between gap-1.5 shrink-0 z-30">
-          {/* Paper Theme Switcher */}
+        <div
+          className={`lg:hidden min-h-[56px] pb-safe px-2 backdrop-blur-md border-t flex items-center justify-between gap-1.5 shrink-0 z-30 transition-colors duration-200 ${themeTokens.bar}`}
+        >
+          {/* Paper Mode Cycle */}
           <button
             type="button"
             onClick={cyclePaperTheme}
-            className={`min-h-[44px] px-3 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-colors active:scale-95 ${
-              paperTheme === 'sepia'
-                ? 'bg-[#362b1c] border-amber-500/40 text-amber-200'
-                : paperTheme === 'night'
-                  ? 'bg-slate-900 border-amber-500/40 text-amber-300'
-                  : 'bg-slate-900 border-slate-700/80 text-slate-200'
-            }`}
+            className={`min-h-[42px] px-2.5 rounded-xl border text-xs font-semibold flex items-center gap-1 transition-colors active:scale-95 shrink-0 ${themeTokens.button}`}
             aria-label={`Paper mode: ${paperThemeMeta[paperTheme].label}. Tap to switch.`}
           >
             {paperThemeMeta[paperTheme].icon}
-            <span>{paperThemeMeta[paperTheme].label}</span>
+            <span className="hidden xs:inline sm:inline">{paperThemeMeta[paperTheme].label}</span>
           </button>
 
           {/* Touch Zoom Controls */}
-          <div className="flex items-center bg-slate-900/90 rounded-xl border border-slate-800 p-0.5">
+          <div className={`flex items-center rounded-xl border p-0.5 ${themeTokens.surface}`}>
             <button
               type="button"
               onClick={handleZoomOut}
-              disabled={zoomMultiplier <= 0.7}
-              className="min-h-[40px] min-w-[40px] flex items-center justify-center text-slate-200 hover:text-white disabled:opacity-35 rounded-lg active:bg-slate-800"
+              disabled={zoomMultiplier <= 0.75}
+              className={`min-h-[38px] min-w-[38px] flex items-center justify-center disabled:opacity-35 rounded-lg ${themeTokens.buttonGhost}`}
               aria-label="Zoom out"
             >
               <ZoomOut className="w-4 h-4" />
             </button>
             <button
               type="button"
-              onClick={handleFitWidth}
-              className="min-h-[40px] px-2 text-xs font-mono tabular-nums font-semibold text-amber-400 active:bg-slate-800 rounded-lg whitespace-nowrap"
-              aria-label="Fit to screen width"
+              onClick={handleToggleFitMode}
+              className="min-h-[38px] px-1.5 text-xs font-mono tabular-nums font-semibold text-amber-500 rounded-lg whitespace-nowrap"
+              aria-label="Toggle fit width or fit page"
             >
-              {Math.abs(zoomMultiplier - 1) < 0.03 ? 'Fit' : `${Math.round(zoomMultiplier * 100)}%`}
+              {Math.abs(zoomMultiplier - 1) < 0.03
+                ? fitMode === 'page'
+                  ? 'FitP'
+                  : 'Fit'
+                : `${Math.round(zoomMultiplier * 100)}%`}
             </button>
             <button
               type="button"
               onClick={handleZoomIn}
-              disabled={zoomMultiplier >= 2.6}
-              className="min-h-[40px] min-w-[40px] flex items-center justify-center text-slate-200 hover:text-white disabled:opacity-35 rounded-lg active:bg-slate-800"
+              disabled={zoomMultiplier >= 2.0}
+              className={`min-h-[38px] min-w-[38px] flex items-center justify-center disabled:opacity-35 rounded-lg ${themeTokens.buttonGhost}`}
               aria-label="Zoom in"
             >
               <ZoomIn className="w-4 h-4" />
             </button>
           </div>
 
-          {/* Page Indicator / Jump Button */}
-          <button
-            type="button"
-            onClick={() => {
-              setJumpInputValue(String(activePage));
-              setShowPageJump((v) => !v);
-            }}
-            className="min-h-[44px] px-3 rounded-xl bg-slate-900 border border-slate-700/80 text-xs font-mono tabular-nums text-slate-200 active:scale-95 whitespace-nowrap"
-            aria-label={`Page ${activePage} of ${totalPages}. Tap to jump.`}
-          >
-            <span className="text-amber-400 font-bold">{activePage}</span>/{totalPages}
-          </button>
+          {/* Prev / Page / Next */}
+          <div className={`flex items-center rounded-xl border p-0.5 shrink-0 ${themeTokens.surface}`}>
+            <button
+              type="button"
+              disabled={activePage <= 1}
+              onClick={() => scrollToPage(activePage - 1)}
+              className={`min-h-[38px] min-w-[34px] flex items-center justify-center disabled:opacity-35 rounded-lg ${themeTokens.buttonGhost}`}
+              aria-label="Previous page"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setJumpInputValue(String(activePage));
+                setShowPageJump((v) => !v);
+              }}
+              className="min-h-[38px] px-1.5 text-xs font-mono tabular-nums whitespace-nowrap"
+              aria-label={`Page ${activePage} of ${totalPages}. Tap to jump.`}
+            >
+              <span className="text-amber-500 font-bold">{activePage}</span>/{totalPages}
+            </button>
+            <button
+              type="button"
+              disabled={activePage >= totalPages}
+              onClick={() => scrollToPage(activePage + 1)}
+              className={`min-h-[38px] min-w-[34px] flex items-center justify-center disabled:opacity-35 rounded-lg ${themeTokens.buttonGhost}`}
+              aria-label="Next page"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
         </div>
       )}
     </div>

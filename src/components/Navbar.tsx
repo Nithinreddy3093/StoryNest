@@ -24,7 +24,7 @@ import { motion, AnimatePresence } from 'motion/react';
 
 interface NavbarProps {
   currentRoute: string;
-  navigate: (route: string) => void;
+  navigate: (route: string, options?: { keepSearch?: boolean }) => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
@@ -76,12 +76,36 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
     { name: 'Contact', route: 'contact' },
   ];
 
+  // Keep local search input cleared when global searchQuery is reset by navigation
+  useEffect(() => {
+    if (!searchQuery && searchInput && !searchFocused) {
+      setSearchInput('');
+    }
+  }, [searchQuery]);
+
+  const currentUserHasPublishedStories = currentUser
+    ? stories.some(
+        (s) =>
+          s.status === 'published' &&
+          (s.authorId === currentUser.id ||
+            (currentUser.penName && s.author?.toLowerCase() === currentUser.penName.toLowerCase()))
+      )
+    : false;
+  const displayRole = currentUser
+    ? currentUser.role === 'admin'
+      ? 'Admin'
+      : currentUser.role === 'author' || currentUserHasPublishedStories
+      ? 'Author'
+      : 'Reader'
+    : 'Reader';
+
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (searchInput.trim()) {
       setSearchQuery(searchInput.trim());
-      navigate('stories');
+      navigate('stories', { keepSearch: true });
       setSearchFocused(false);
+      setMobileMenuOpen(false);
     }
   };
 
@@ -101,7 +125,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
 
   return (
     <header className="sticky top-0 z-40 w-full bg-[#070b14]/85 backdrop-blur-xl border-b border-amber-500/10 shadow-lg shadow-black/20 transition-all">
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 sm:h-20 flex items-center justify-between gap-3">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-20 flex items-center justify-between gap-2.5 sm:gap-3">
         {/* Brand Logo */}
         <div onClick={() => navigate('home')} className="cursor-pointer">
           <StoryNestLogo size="md" />
@@ -320,7 +344,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
                           {currentUser.name}
                         </p>
                         <span className="px-1.5 py-0.2 rounded text-[9px] font-bold uppercase bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                          {currentUser.role}
+                          {displayRole}
                         </span>
                       </div>
                       <p className="text-[11px] text-amber-400/80 font-mono truncate">
@@ -449,7 +473,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
             animate={{ opacity: 1, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}
             transition={{ duration: 0.25 }}
-            className="lg:hidden border-t border-amber-500/10 bg-[#070b14]/98 backdrop-blur-2xl px-4 pt-3.5 pb-6 space-y-4 max-h-[85dvh] overflow-y-auto"
+            className="lg:hidden border-t border-amber-500/10 bg-[#070b14]/98 backdrop-blur-2xl px-5 pt-4 pb-6 space-y-4 max-h-[85dvh] overflow-y-auto"
           >
             {/* Mobile Search Bar */}
             <form onSubmit={handleSearchSubmit} className="relative">
@@ -517,7 +541,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
                     <div className="flex items-center gap-1.5">
                       <p className="text-xs font-bold text-slate-100 truncate">{currentUser.name}</p>
                       <span className="px-1.5 py-0.2 rounded text-[9px] font-bold uppercase bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                        {currentUser.role}
+                        {displayRole}
                       </span>
                     </div>
                     <p className="text-[11px] text-amber-400/80 font-mono truncate">

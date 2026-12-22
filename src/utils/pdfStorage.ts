@@ -236,3 +236,73 @@ function triggerBrowserDownload(url: string, fileName: string) {
   document.body.removeChild(a);
   setTimeout(() => URL.revokeObjectURL(url), 15000);
 }
+
+/**
+ * Compresses an inline data-URI cover image (max width 720px, JPEG quality 0.8)
+ * and uploads it to Firebase Storage, returning the public download URL so
+ * Firestore documents stay lightweight. Falls back to the compressed data URL
+ * only if Storage upload is unavailable or times out.
+ */
+export async function uploadStoryCoverToStorage(
+  storyId: string,
+  sourceUrl: string
+): Promise<string> {
+  if (!sourceUrl || !sourceUrl.startsWith('data:image/')) {
+    return sourceUrl;
+  }
+
+  let blob: Blob | null = null;
+  let compressedDataUrl = sourceUrl;
+
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Failed to decode cover image'));
+      el.src = sourceUrl;
+    });
+
+    const maxWidth = 720;
+    const scale = Math.min(1, maxWidth / Math.max(1, img.width));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(img.width * scale));
+    canvas.height = Math.max(1, Math.round(img.height * scale));
+    const ctx = canvas.getContext('2d', { alpha: false });
+    if (ctx) {
+      ctx.fillStyle = '#070b14';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      compressedDataUrl = canvas.toDataURL('image/jpeg', 0.8);
+      blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.8)
+      );
+    }
+  } catch (compressErr) {
+    console.warn('Cover compression fallback:', compressErr);
+  }
+
+  if (!blob) {
+    return compressedDataUrl;
+  }
+
+  try {
+    const storagePath = `stories/${storyId}/cover.jpg`;
+    const storageRef = ref(storage, storagePath);
+    const timeoutPromise = new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error('Cover upload timeout')), 12000)
+    );
+    const uploadTask = (async () => {
+      const res = await uploadBytes(storageRef, blob!, {
+        contentType: 'image/jpeg',
+        cacheControl: 'public, max-age=31536000',
+        customMetadata: { storyId },
+      });
+      return getDownloadURL(res.ref);
+    })();
+    return await Promise.race([uploadTask, timeoutPromise]);
+  } catch (storageErr) {
+    console.warn('Cover Storage upload fallback (using compressed data URL):', storageErr);
+    return compressedDataUrl;
+  }
+}
+

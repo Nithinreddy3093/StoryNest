@@ -456,9 +456,17 @@ export const AppBackground: React.FC<AppBackgroundProps> = ({ isReadingPage = fa
         </g>
       </svg>
 
-      {/* 4. Soft Ambient Lighting Shimmers & Vignette */}
-      {/* Warm Golden Horizon Wash */}
-      <div className="absolute inset-x-0 bottom-0 h-96 bg-gradient-to-t from-black/80 via-[#070b14]/50 to-transparent" />
+      {/* 4. Soft Ambient Lighting Shimmers & Seamless Edge Blending */}
+      {/* Smooth vertical fade into page base & footer #05080f */}
+      <div className="absolute inset-x-0 bottom-0 h-[42vh] bg-gradient-to-t from-[#05080f] via-[#05080f]/65 to-transparent" />
+      {/* Subtle mid-horizon wash to soften SVG seam behind content sections */}
+      <div
+        className="absolute inset-0 pointer-events-none"
+        style={{
+          background:
+            'linear-gradient(180deg, rgba(7, 11, 20, 0.35) 0%, rgba(7, 11, 20, 0.08) 42%, rgba(7, 11, 20, 0.38) 68%, rgba(5, 8, 15, 0.88) 100%)',
+        }}
+      />
 
       {/* Global Vignette for High Content Contrast */}
       <div
@@ -466,7 +474,7 @@ export const AppBackground: React.FC<AppBackgroundProps> = ({ isReadingPage = fa
         style={{
           background: isReadingPage
             ? 'radial-gradient(ellipse at center, rgba(7, 11, 20, 0.85) 20%, rgba(3, 7, 18, 0.98) 100%)'
-            : 'radial-gradient(ellipse at 50% 40%, rgba(7, 11, 20, 0.3) 0%, rgba(7, 11, 20, 0.75) 75%, rgba(3, 7, 18, 0.92) 100%)',
+            : 'radial-gradient(ellipse at 50% 42%, rgba(7, 11, 20, 0.22) 0%, rgba(7, 11, 20, 0.68) 72%, rgba(5, 8, 15, 0.92) 100%)',
         }}
       />
     </div>

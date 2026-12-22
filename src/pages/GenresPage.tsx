@@ -1,22 +1,36 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { GENRE_DATA } from '../data/genres';
 import { GenreCard } from '../components/GenreCard';
-import { Sparkles, ArrowRight, BookOpen } from 'lucide-react';
-import { motion } from 'motion/react';
+import { useApp } from '../context/AppContext';
+import { ArrowRight } from 'lucide-react';
 
 interface GenresPageProps {
   navigate: (route: string) => void;
 }
 
 export const GenresPage: React.FC<GenresPageProps> = ({ navigate }) => {
+  const { stories } = useApp();
+  const [hideEmpty, setHideEmpty] = useState(false);
+
   const handleSelectGenre = (genreName: string) => {
     navigate(`stories:${genreName}`);
   };
 
+  const visibleGenres = hideEmpty
+    ? GENRE_DATA.filter((genre) => {
+        if (genre.id === 'More Genres') return true;
+        return stories.some(
+          (s) =>
+            s.status === 'published' &&
+            (s.genre === genre.name || s.secondaryGenre === genre.name)
+        );
+      })
+    : GENRE_DATA;
+
   return (
     <div className="min-h-screen text-slate-100 py-8 sm:py-12 px-3 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full">
       {/* Header Section */}
-      <div className="text-center max-w-3xl mx-auto mb-8 sm:mb-12">
+      <div className="text-center max-w-3xl mx-auto mb-8 sm:mb-10">
         <div className="inline-flex items-center gap-2 mb-2 sm:mb-3">
           <span className="text-amber-400 font-bold text-xs">◆</span>
           <span className="text-xs font-bold tracking-[0.2em] text-amber-400 uppercase">
@@ -32,11 +46,26 @@ export const GenresPage: React.FC<GenresPageProps> = ({ navigate }) => {
         <p className="text-sm text-slate-400 mt-2.5 sm:mt-3 max-w-xl mx-auto leading-relaxed">
           From heartwarming romances to thrilling mysteries, find stories that match your mood.
         </p>
+
+        <div className="mt-5 flex items-center justify-center">
+          <button
+            type="button"
+            onClick={() => setHideEmpty((prev) => !prev)}
+            aria-pressed={hideEmpty}
+            className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+              hideEmpty
+                ? 'bg-amber-500 text-slate-950 border-amber-400'
+                : 'bg-[#0b111e]/80 text-slate-300 border-slate-800 hover:border-amber-500/40 hover:text-white'
+            }`}
+          >
+            {hideEmpty ? 'Showing genres with stories' : 'Hide empty genres'}
+          </button>
+        </div>
       </div>
 
-      {/* 10 Genre Cards Grid */}
+      {/* Genre Cards Grid */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-5 mb-12 sm:mb-16">
-        {GENRE_DATA.map((genre) => (
+        {visibleGenres.map((genre) => (
           <GenreCard
             key={genre.id}
             genre={genre}

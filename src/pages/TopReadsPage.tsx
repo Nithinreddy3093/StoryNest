@@ -40,9 +40,9 @@ export const TopReadsPage: React.FC<TopReadsPageProps> = ({ navigate }) => {
 
     return [...published]
       .sort((a, b) => {
-        const scoreA = (a.views || 0) + (a.likes || 0) * 3;
-        const scoreB = (b.views || 0) + (b.likes || 0) * 3;
-        return scoreB - scoreA;
+        const viewDiff = (b.views || 0) - (a.views || 0);
+        if (viewDiff !== 0) return viewDiff;
+        return (b.likes || 0) - (a.likes || 0);
       })
       .slice(0, 10);
   }, [stories, timeFilter]);
@@ -80,22 +80,18 @@ export const TopReadsPage: React.FC<TopReadsPageProps> = ({ navigate }) => {
         </div>
 
         {/* Thumbnail */}
-        <div className="relative w-20 sm:w-24 aspect-[3/4] rounded-lg overflow-hidden shrink-0 bg-slate-950 border border-slate-800">
-          <img
-            src={story.coverImage}
-            alt=""
-            aria-hidden="true"
-            className="absolute inset-0 w-full h-full object-cover blur-md scale-110 opacity-30 pointer-events-none"
-          />
+        <div className="relative w-20 sm:w-24 aspect-[3/4] rounded-lg overflow-hidden shrink-0 bg-gradient-to-br from-slate-900 to-slate-950 border border-slate-800">
           <img
             src={story.coverImage}
             alt={story.title}
+            width={96}
+            height={128}
             referrerPolicy="no-referrer"
             onError={(e) => {
               (e.target as HTMLImageElement).src =
                 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?q=80&w=1000&auto=format&fit=crop';
             }}
-            className="relative z-[1] w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
             loading="lazy"
           />
         </div>
@@ -167,7 +163,7 @@ export const TopReadsPage: React.FC<TopReadsPageProps> = ({ navigate }) => {
         </h1>
 
         <p className="text-sm text-slate-400 mt-3 max-w-xl mx-auto leading-relaxed">
-          Most loved stories by our readers. Dive into the stories everyone can't stop reading.
+          Most read stories on StoryNest, ranked by total reads with likes as a tie-breaker.
         </p>
 
         {/* Time Filters */}
@@ -265,7 +261,7 @@ export const TopReadsPage: React.FC<TopReadsPageProps> = ({ navigate }) => {
             These stories are winning hearts!
           </h3>
           <p className="text-xs sm:text-sm text-slate-400 mt-1.5 leading-relaxed">
-            Start reading now and see why thousands of readers fall in love with these timeless tales.
+            Start reading now and discover the stories readers are loving right now.
           </p>
         </div>
 

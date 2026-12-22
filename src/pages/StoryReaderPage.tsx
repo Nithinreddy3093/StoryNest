@@ -1,7 +1,14 @@
-import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useRef, useMemo, lazy, Suspense } from 'react';
 import { useApp } from '../context/AppContext';
 import { Story, Chapter, ReaderTheme, User } from '../types';
 import { downloadStoryPdfFile } from '../utils/pdfStorage';
+import {
+  normalizeExtractedParagraphs,
+  isCoverOrMetadataPage,
+  formatCleanChapterTitle,
+  isProseSubheading,
+  isSceneBreak,
+} from '../utils/pdfExtractor';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 
@@ -50,6 +57,14 @@ interface StoryReaderPageProps {
   initialChapterId?: string;
   navigate: (route: string) => void;
 }
+
+const SPACING_PRESETS = [
+  { key: 'compact', label: 'Compact', lineHeight: 1.55, paragraphGap: '0.75em' },
+  { key: 'normal', label: 'Normal', lineHeight: 1.75, paragraphGap: '1.1em' },
+  { key: 'relaxed', label: 'Relaxed', lineHeight: 1.95, paragraphGap: '1.4em' },
+] as const;
+
+type SpacingLineHeight = (typeof SPACING_PRESETS)[number]['lineHeight'];
 
 export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
   storyId,
@@ -116,13 +131,17 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
     } catch {}
     return 18;
   });
-  const [lineHeight, setLineHeight] = useState<number>(() => {
+  const [lineHeight, setLineHeight] = useState<SpacingLineHeight>(() => {
     try {
       const saved = Number(localStorage.getItem('storynest_reader_line_height'));
-      if (saved === 1.65 || saved === 1.85 || saved === 2.05) return saved;
+      if (saved === 1.55 || saved === 1.65) return 1.55;
+      if (saved === 1.95 || saved === 2.05) return 1.95;
+      if (saved === 1.75 || saved === 1.85) return 1.75;
     } catch {}
-    return 1.85;
+    return 1.75;
   });
+  const activeSpacing =
+    SPACING_PRESETS.find((p) => p.lineHeight === lineHeight) || SPACING_PRESETS[1];
   const [autoScrollActive, setAutoScrollActive] = useState<boolean>(false);
   const [autoScrollSpeed, setAutoScrollSpeed] = useState<number>(1);
 
@@ -282,8 +301,26 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
     };
   }, [currentChapterIndex]);
 
-  // Chapter handling
-  const chapters = story?.chapters || [];
+  // Chapter handling: normalize legacy PDF-extracted chapters for clean reading display
+  const chapters = useMemo<Chapter[]>(() => {
+    const raw = story?.chapters || [];
+    if (raw.length === 0) return [];
+
+    // Drop a pure cover/metadata Chapter 1 if body chapters follow
+    const filtered =
+      raw.length > 1
+        ? raw.filter((ch, idx) => !isCoverOrMetadataPage(ch.content || '', idx))
+        : raw;
+    const base = filtered.length > 0 ? filtered : raw;
+
+    return base.map((ch, idx) => ({
+      ...ch,
+      chapterNumber: idx + 1,
+      chapterTitle: formatCleanChapterTitle(ch.chapterTitle, idx),
+      content: normalizeExtractedParagraphs(ch.content || ''),
+    }));
+  }, [story?.chapters]);
+
   const currentChapter: Chapter | undefined = chapters[currentChapterIndex] || chapters[0];
 
   const toggleSpeech = () => {
@@ -429,7 +466,7 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
   };
 
   const getMutedTextClass = () => {
-    if (theme === 'sepia') return 'text-[#6c553b]';
+    if (theme === 'sepia') return 'text-[#4a3723]';
     if (theme === 'light') return 'text-slate-600';
     return 'text-slate-400';
   };
@@ -659,26 +696,19 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
         </div>
       </header>
 
-      {/* Main 3-Column Reading Workspace (extra bottom clearance on mobile for thumb bar) */}
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-4 pb-24 sm:py-8 lg:pb-12">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-start">
-          {/* ================= LEFT STORY META SIDEBAR (3 cols) ================= */}
-          <aside className="order-2 lg:order-1 lg:col-span-3 space-y-5 lg:sticky lg:top-20">
+      {/* Main 3-Column Reading Workspace — generous desktop reading measure (60ch–68ch) */}
+      <div className="max-w-[1400px] mx-auto px-3 sm:px-6 lg:px-8 pt-4 pb-24 sm:py-8 lg:pb-12">
+        <div className="grid grid-cols-1 lg:grid-cols-[220px_minmax(0,1fr)_220px] xl:grid-cols-[260px_minmax(0,1fr)_260px] gap-6 xl:gap-7 items-start">
+          {/* ================= LEFT STORY META SIDEBAR ================= */}
+          <aside className="order-2 lg:order-1 space-y-5 lg:sticky lg:top-20 min-w-0">
             {/* Story Card & Cover */}
             <div className={`p-4 sm:p-5 rounded-2xl border shadow-xl ${getContainerBg()}`}>
               <div className="flex sm:block gap-4 items-center sm:items-start mb-4">
-                <div className="relative aspect-[3/4] w-24 sm:w-full shrink-0 rounded-xl overflow-hidden shadow-lg border border-amber-500/20 bg-slate-950">
-                  {/* Ambient blurred glow */}
-                  <img
-                    src={story.coverImage}
-                    alt=""
-                    aria-hidden="true"
-                    className="absolute inset-0 w-full h-full object-cover blur-md scale-110 opacity-30 pointer-events-none"
-                  />
+                <div className="relative aspect-[3/4] w-24 sm:w-full shrink-0 rounded-xl overflow-hidden shadow-lg border border-amber-500/20 bg-gradient-to-br from-slate-900 to-slate-950">
                   <img
                     src={story.coverImage}
                     alt={story.title}
-                    className="relative z-[1] w-full h-full object-cover"
+                    className="w-full h-full object-cover"
                     referrerPolicy="no-referrer"
                     onError={(e) => {
                       (e.target as HTMLImageElement).src =
@@ -711,36 +741,38 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
                     </button>
                   )}
 
-                  <div className="text-xs text-slate-400 mt-1 flex items-center gap-1">
+                  <div className={`text-xs mt-1 flex items-center gap-1 ${getMutedTextClass()}`}>
                     <span>By</span>
                     <button
                       onClick={() => navigate(`user:${story.authorId || 'author'}`)}
-                      className="text-amber-400 font-semibold hover:text-amber-300 hover:underline text-left truncate"
+                      className={`font-semibold hover:underline text-left truncate ${
+                        theme === 'sepia' ? 'text-[#8a4f0a] hover:text-[#6b3c06]' : 'text-amber-500 hover:text-amber-400'
+                      }`}
                       title={`View ${story.author}'s Profile`}
                     >
                       {story.author}
                     </button>
                   </div>
 
-                  <p className="text-xs text-slate-400 mt-2 line-clamp-2 sm:line-clamp-3 leading-relaxed hidden sm:block">
+                  <p className={`text-xs mt-2 line-clamp-2 sm:line-clamp-3 leading-relaxed hidden sm:block ${getMutedTextClass()}`}>
                     {story.description}
                   </p>
                 </div>
               </div>
 
-              <p className="text-xs text-slate-400 mt-1 line-clamp-3 leading-relaxed sm:hidden">
+              <p className={`text-xs mt-1 line-clamp-3 leading-relaxed sm:hidden ${getMutedTextClass()}`}>
                 {story.description}
               </p>
 
               {/* Stats Bar */}
-              <div className="flex items-center justify-between mt-4 pt-3 border-t border-slate-800/80 text-[11px] text-slate-400">
+              <div className={`flex items-center justify-between mt-4 pt-3 border-t text-[11px] font-medium ${getDividerBorderClass()} ${getMutedTextClass()}`}>
                 <div className="flex items-center gap-1.5">
-                  <Eye className="w-3.5 h-3.5 text-amber-400" />
+                  <Eye className={`w-3.5 h-3.5 ${theme === 'sepia' ? 'text-[#8a4f0a]' : 'text-amber-500'}`} />
                   <span>{story.views} reads</span>
                 </div>
 
                 <div className="flex items-center gap-1.5">
-                  <Heart className="w-3.5 h-3.5 text-rose-400" />
+                  <Heart className={`w-3.5 h-3.5 ${theme === 'sepia' ? 'text-rose-700' : 'text-rose-400'}`} />
                   <span>{story.likes} likes</span>
                 </div>
               </div>
@@ -748,10 +780,14 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
 
             {/* Table of Contents */}
             <div className={`p-4 sm:p-5 rounded-2xl border shadow-xl ${getContainerBg()}`}>
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3 flex items-center justify-between">
+              <h4 className={`text-xs font-bold uppercase tracking-wider mb-3 flex items-center justify-between ${getMutedTextClass()}`}>
                 <span>Table of Contents</span>
-                <span className="text-[10px] text-amber-400 font-mono">
-                  {chapters.length} Chapter{chapters.length > 1 ? 's' : ''}
+                <span
+                  className={`text-[11px] font-sans font-semibold normal-case tracking-normal tabular-nums ${
+                    theme === 'sepia' ? 'text-[#8a4f0a]' : 'text-amber-500'
+                  }`}
+                >
+                  {`${chapters.length} ${chapters.length === 1 ? 'Chapter' : 'Chapters'}`}
                 </span>
               </h4>
 
@@ -768,16 +804,28 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
                       className={`w-full text-left p-2.5 rounded-xl text-xs transition-all flex items-center justify-between gap-2 min-h-[40px] active:scale-[0.98] ${
                         isActive
                           ? 'bg-amber-500 text-slate-950 font-bold shadow-md'
+                          : isLightSurface
+                          ? 'hover:bg-black/5 text-[#2b1f12]'
                           : 'hover:bg-slate-800/60 text-slate-300'
                       }`}
                     >
                       <div className="flex items-center gap-2 truncate">
-                        <span className={`text-[10px] ${isActive ? 'text-slate-950 font-bold' : 'text-amber-400 font-mono'}`}>
+                        <span
+                          className={`text-[10px] font-mono tabular-nums ${
+                            isActive
+                              ? 'text-slate-950 font-bold'
+                              : theme === 'sepia'
+                              ? 'text-[#8a4f0a]'
+                              : 'text-amber-400'
+                          }`}
+                        >
                           {ch.chapterNumber.toString().padStart(2, '0')}
                         </span>
                         <span className="truncate">{ch.chapterTitle}</span>
                       </div>
-                      <span className="text-[10px] opacity-70 shrink-0">{ch.readTime || '4m'}</span>
+                      <span className={`text-[10px] shrink-0 ${isActive ? 'text-slate-950/80' : getMutedTextClass()}`}>
+                        {ch.readTime || '4m'}
+                      </span>
                     </button>
                   );
                 })}
@@ -788,9 +836,15 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
             <div className="space-y-2">
               <button
                 onClick={() => openShareModal({ story })}
-                className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-bold text-xs border border-amber-500/40 shadow-md transition-all min-h-[44px] active:scale-[0.98]"
+                className={`w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl font-bold text-xs border shadow-md transition-all min-h-[44px] active:scale-[0.98] ${
+                  theme === 'sepia'
+                    ? 'bg-[#e7d4b3] hover:bg-[#dfc8a0] text-[#3a2407] border-[#c4a26d]'
+                    : theme === 'light'
+                    ? 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300'
+                    : 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border-amber-500/40'
+                }`}
               >
-                <Share2 className="w-4 h-4 text-amber-400" />
+                <Share2 className={`w-4 h-4 ${isLightSurface ? 'text-amber-700' : 'text-amber-400'}`} />
                 <span>Share Story Link</span>
               </button>
 
@@ -804,15 +858,17 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
 
               <button
                 onClick={() => setShowPdfModal(true)}
-                className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs border border-slate-700 transition-colors min-h-[44px] active:scale-[0.98]"
+                className={`w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl font-semibold text-xs border transition-colors min-h-[44px] active:scale-[0.98] ${getSubtleButtonClass()}`}
               >
-                <FileText className="w-4 h-4 text-amber-400" />
+                <FileText className={`w-4 h-4 ${theme === 'sepia' ? 'text-[#8a4f0a]' : 'text-amber-500'}`} />
                 <span>Open in PDF E-Reader</span>
               </button>
 
               <button
                 onClick={() => setShowReportModal(true)}
-                className="w-full flex items-center justify-center gap-1.5 py-2.5 text-[11px] text-slate-400 hover:text-rose-400 transition-colors min-h-[38px]"
+                className={`w-full flex items-center justify-center gap-1.5 py-2.5 text-[11px] font-medium transition-colors min-h-[38px] ${getMutedTextClass()} ${
+                  isLightSurface ? 'hover:text-rose-700' : 'hover:text-rose-400'
+                }`}
               >
                 <Flag className="w-3 h-3" />
                 <span>Report Story / Copyright</span>
@@ -820,9 +876,9 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
             </div>
           </aside>
 
-          {/* ================= CENTER READING VIEWPORT (6 cols) ================= */}
-          <main ref={readerContentRef} className="order-1 lg:order-2 lg:col-span-6 space-y-6 sm:space-y-8">
-            <div className={`px-4 py-6 sm:p-10 rounded-2xl border shadow-2xl ${getContainerBg()}`}>
+          {/* ================= CENTER READING VIEWPORT ================= */}
+          <main ref={readerContentRef} className="order-1 lg:order-2 min-w-0 space-y-6 sm:space-y-8">
+            <div className={`px-4 py-6 sm:px-10 sm:py-10 rounded-2xl border shadow-2xl ${getContainerBg()}`}>
               {currentChapter ? (
                 <>
                   {/* Chapter Header */}
@@ -864,17 +920,59 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
                     </div>
                   )}
 
-                  {/* Story Body Content — Left-aligned on mobile for zero whitespace rivers, book-measure prose */}
+                  {/* Story Body Content — Natural left-aligned measure, tied line-height & paragraph gap */}
                   <div
-                    style={{ fontSize: `${fontSize}px`, lineHeight }}
-                    className="pt-7 sm:pt-8 space-y-5 sm:space-y-6 font-reading text-left sm:text-justify max-w-prose mx-auto break-words"
+                    style={{
+                      fontSize: `${fontSize}px`,
+                      lineHeight,
+                      rowGap: activeSpacing.paragraphGap,
+                    }}
+                    className="pt-7 sm:pt-8 flex flex-col font-reading text-left hyphens-none text-pretty max-w-[65ch] mx-auto break-words"
                   >
                     {currentChapter.content ? (
-                      currentChapter.content.split('\n\n').map((para, pIndex) => (
-                        <p key={pIndex} className="sm:indent-7">
-                          {para}
-                        </p>
-                      ))
+                      currentChapter.content.split('\n\n').map((block, pIndex) => {
+                        const trimmed = block.trim();
+                        if (!trimmed) return null;
+
+                        if (isSceneBreak(trimmed)) {
+                          return (
+                            <div
+                              key={pIndex}
+                              role="separator"
+                              className={`py-2 text-center tracking-[0.45em] text-sm select-none ${
+                                theme === 'sepia' ? 'text-[#8a4f0a]/80' : 'text-amber-500/75'
+                              }`}
+                            >
+                              ✦ ✦ ✦
+                            </div>
+                          );
+                        }
+
+                        if (isProseSubheading(trimmed)) {
+                          return (
+                            <h3
+                              key={pIndex}
+                              className={`font-serif-heading font-bold tracking-tight text-[1.28em] leading-snug text-left indent-0 ${
+                                pIndex === 0 ? 'mt-0' : 'mt-[1.15em]'
+                              } mb-[0.1em] ${
+                                theme === 'sepia'
+                                  ? 'text-[#3a2407]'
+                                  : theme === 'light'
+                                    ? 'text-slate-900'
+                                    : 'text-amber-200/95'
+                              }`}
+                            >
+                              {trimmed}
+                            </h3>
+                          );
+                        }
+
+                        return (
+                          <p key={pIndex} className="indent-0 m-0">
+                            {trimmed}
+                          </p>
+                        );
+                      })
                     ) : (
                       <p className={`italic text-center py-10 ${getMutedTextClass()}`}>
                         No text content in this section.
@@ -1206,8 +1304,8 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
             </div>
           </main>
 
-          {/* ================= RIGHT CONTROLS SIDEBAR (3 cols) ================= */}
-          <aside className="order-3 lg:order-3 lg:col-span-3 space-y-5 lg:sticky lg:top-20">
+          {/* ================= RIGHT CONTROLS SIDEBAR ================= */}
+          <aside className="order-3 lg:order-3 space-y-5 lg:sticky lg:top-20 min-w-0">
             {/* Reading Preferences Card */}
             <div className={`p-4 sm:p-5 rounded-2xl border shadow-xl ${getContainerBg()}`}>
               <h4 className="font-serif-heading text-sm font-bold mb-4 flex items-center gap-2">
@@ -1217,7 +1315,7 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
 
               {/* Theme Selector */}
               <div className="space-y-2 mb-5">
-                <label className="text-xs font-semibold text-slate-400">Color Theme</label>
+                <label className={`text-xs font-semibold ${getMutedTextClass()}`}>Theme</label>
                 <div className="grid grid-cols-4 gap-1.5">
                   {[
                     { id: 'dark', label: 'Dark', bg: 'bg-[#070b14] text-slate-100 border-slate-700' },
@@ -1241,8 +1339,8 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
               {/* Font Size Adjuster */}
               <div className="space-y-2 mb-5">
                 <div className={`flex justify-between items-center text-xs font-semibold ${getMutedTextClass()}`}>
-                  <span>Font Size</span>
-                  <span className="font-mono tabular-nums text-amber-500">{fontSize}px</span>
+                  <span>Text Size</span>
+                  <span className={`font-mono tabular-nums ${theme === 'sepia' ? 'text-[#8a4f0a]' : 'text-amber-500'}`}>{fontSize}px</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
@@ -1255,7 +1353,7 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
                     onClick={() => setFontSize(18)}
                     className={`px-3 min-h-[40px] rounded-xl border text-xs ${getSubtleButtonClass()}`}
                   >
-                    Default
+                    Reset
                   </button>
                   <button
                     onClick={() => setFontSize((s) => Math.min(26, s + 2))}
@@ -1270,16 +1368,12 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
               <div className="space-y-2 mb-5">
                 <label className={`text-xs font-semibold ${getMutedTextClass()}`}>Line Spacing</label>
                 <div className="grid grid-cols-3 gap-1.5">
-                  {[
-                    { label: 'Compact', value: 1.65 },
-                    { label: 'Normal', value: 1.85 },
-                    { label: 'Relaxed', value: 2.05 },
-                  ].map((opt) => (
+                  {SPACING_PRESETS.map((opt) => (
                     <button
-                      key={opt.label}
-                      onClick={() => setLineHeight(opt.value)}
+                      key={opt.key}
+                      onClick={() => setLineHeight(opt.lineHeight)}
                       className={`min-h-[38px] rounded-xl text-xs font-medium border transition-all ${
-                        lineHeight === opt.value
+                        lineHeight === opt.lineHeight
                           ? 'bg-amber-500 text-slate-950 border-amber-500 font-bold'
                           : getSubtleButtonClass()
                       }`}
@@ -1302,7 +1396,7 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
                         : getSubtleButtonClass()
                     }`}
                   >
-                    {autoScrollActive ? 'Active' : 'Off'}
+                    {autoScrollActive ? 'On' : 'Off'}
                   </button>
                 </div>
                 {autoScrollActive && (
@@ -1335,7 +1429,7 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
                   }`}
                 >
                   {isSpeaking ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4 text-amber-500" />}
-                  <span>{isSpeaking ? 'Pause Audio Voice' : 'Listen with Audio Voice'}</span>
+                  <span>{isSpeaking ? 'Stop Audio' : 'Read Aloud'}</span>
                 </button>
               </div>
             </div>
@@ -1511,7 +1605,7 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
 
                   {/* Theme Selector */}
                   <div className="space-y-2">
-                    <label className={`text-xs font-semibold ${getMutedTextClass()}`}>Paper Theme</label>
+                    <label className={`text-xs font-semibold ${getMutedTextClass()}`}>Theme</label>
                     <div className="grid grid-cols-4 gap-2">
                       {[
                         { id: 'dark', label: 'Dark', bg: 'bg-[#070b14] text-slate-100 border-slate-700' },
@@ -1568,17 +1662,13 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
                   <div className="space-y-2">
                     <label className={`text-xs font-semibold ${getMutedTextClass()}`}>Line Spacing</label>
                     <div className="grid grid-cols-3 gap-2">
-                      {[
-                        { label: 'Compact', value: 1.65 },
-                        { label: 'Normal', value: 1.85 },
-                        { label: 'Relaxed', value: 2.05 },
-                      ].map((opt) => (
+                      {SPACING_PRESETS.map((opt) => (
                         <button
-                          key={opt.label}
+                          key={opt.key}
                           type="button"
-                          onClick={() => setLineHeight(opt.value)}
+                          onClick={() => setLineHeight(opt.lineHeight)}
                           className={`min-h-[44px] rounded-xl border text-xs font-semibold ${
-                            lineHeight === opt.value
+                            lineHeight === opt.lineHeight
                               ? 'bg-amber-500 text-slate-950 border-amber-500 font-bold'
                               : getSubtleButtonClass()
                           }`}

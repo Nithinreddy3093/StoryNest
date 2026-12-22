@@ -22,6 +22,8 @@ const ProfilePage = lazy(() => import('./pages/ProfilePage').then((m) => ({ defa
 const AdminPage = lazy(() => import('./pages/AdminPage').then((m) => ({ default: m.AdminPage })));
 const SeriesDetailPage = lazy(() => import('./pages/SeriesDetailPage').then((m) => ({ default: m.SeriesDetailPage })));
 const SeriesListPage = lazy(() => import('./pages/SeriesListPage').then((m) => ({ default: m.SeriesListPage })));
+const PrivacyPage = lazy(() => import('./pages/PrivacyPage').then((m) => ({ default: m.PrivacyPage })));
+const TermsPage = lazy(() => import('./pages/TermsPage').then((m) => ({ default: m.TermsPage })));
 
 // Lazy-loaded modals (only fetched when opened)
 const AuthModal = lazy(() => import('./components/AuthModal').then((m) => ({ default: m.AuthModal })));
@@ -160,7 +162,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
 };
 
 const AppContent: React.FC = () => {
-  const { showAuthModal, setShowAuthModal, setAuthModalMode } = useApp();
+  const { showAuthModal, setShowAuthModal, setAuthModalMode, setSearchQuery } = useApp();
   // Navigation State
   const [currentRoute, setCurrentRoute] = useState<string>('home');
   const [showHowItWorks, setShowHowItWorks] = useState<boolean>(false);
@@ -192,7 +194,10 @@ const AppContent: React.FC = () => {
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, [setShowAuthModal, setAuthModalMode]);
 
-  const navigate = (route: string) => {
+  const navigate = (route: string, options?: { keepSearch?: boolean }) => {
+    if (!options?.keepSearch) {
+      setSearchQuery('');
+    }
     setCurrentRoute(route);
     window.location.hash = route;
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -275,6 +280,10 @@ const AppContent: React.FC = () => {
         return <AboutPage navigate={navigate} />;
       case 'contact':
         return <ContactPage navigate={navigate} />;
+      case 'privacy':
+        return <PrivacyPage navigate={navigate} />;
+      case 'terms':
+        return <TermsPage navigate={navigate} />;
       case 'upload':
         return (
           <ProtectedRoute

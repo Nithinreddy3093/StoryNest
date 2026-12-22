@@ -1,5 +1,5 @@
 import React from 'react';
-import { Sparkles, Heart, Shield, Users, Globe, BookOpen, Feather, ArrowRight, Instagram, Mail, Phone, MapPin, Quote } from 'lucide-react';
+import { Sparkles, Heart, Shield, Users, Feather, Instagram, Mail, MapPin, Quote } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { motion } from 'motion/react';
 import { NITHIN_REDDY_AVATAR_URL, ABOUT_HERO_WALLPAPER_IMAGE } from '../data/authorAssets';
@@ -77,16 +77,20 @@ export const AboutPage: React.FC<AboutPageProps> = ({ navigate }) => {
               {/* Author Photo & Profile Card */}
               <div className="lg:col-span-4 flex flex-col items-center text-center">
                 <div className="relative w-36 h-36 sm:w-44 sm:h-44 rounded-full p-1.5 bg-gradient-to-tr from-amber-500 via-amber-300 to-rose-400 shadow-2xl mb-4">
-                  <img
-                    src={authorAvatar}
-                    alt="Author Nithin Reddy"
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover rounded-full shadow-inner bg-slate-900"
-                    onError={(e) => {
-                      (e.target as HTMLImageElement).src =
-                        'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?q=80&w=600&auto=format&fit=crop';
-                    }}
-                  />
+                  <div className="w-full h-full rounded-full overflow-hidden bg-slate-800">
+                    <img
+                      src={authorAvatar}
+                      alt="Author Nithin Reddy"
+                      width={176}
+                      height={176}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover shadow-inner"
+                      onError={(e) => {
+                        (e.target as HTMLImageElement).src =
+                          'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?q=80&w=600&auto=format&fit=crop';
+                      }}
+                    />
+                  </div>
                   <div className="absolute bottom-1 right-2 p-2 bg-amber-500 rounded-full text-slate-950 shadow-md z-10 pointer-events-none">
                     <Feather className="w-4 h-4" />
                   </div>
@@ -115,16 +119,10 @@ export const AboutPage: React.FC<AboutPageProps> = ({ navigate }) => {
                   <a
                     href="mailto:nithinofficial3093@gmail.com"
                     className="p-2 rounded-full bg-slate-800 hover:bg-slate-700 text-amber-400 border border-slate-700 transition-colors"
+                    aria-label="Email Nithin"
                     title="Email Nithin"
                   >
                     <Mail className="w-3.5 h-3.5" />
-                  </a>
-                  <a
-                    href="tel:7093569420"
-                    className="p-2 rounded-full bg-slate-800 hover:bg-slate-700 text-amber-400 border border-slate-700 transition-colors"
-                    title="Contact Nithin"
-                  >
-                    <Phone className="w-3.5 h-3.5" />
                   </a>
                 </div>
               </div>

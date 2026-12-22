@@ -3,16 +3,13 @@ import { useApp } from '../context/AppContext';
 import {
   Sparkles,
   Mail,
-  Phone,
   MapPin,
   Send,
   CheckCircle2,
   Instagram,
-  Twitter,
-  Facebook,
-  Youtube,
   ChevronDown,
   HelpCircle,
+  Loader2,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
@@ -28,26 +25,50 @@ export const ContactPage: React.FC<ContactPageProps> = ({ navigate }) => {
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
   const [submitted, setSubmitted] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errors, setErrors] = useState<{
+    name?: string;
+    email?: string;
+    subject?: string;
+    message?: string;
+  }>({});
 
   // FAQ Accordion State
   const [expandedFaq, setExpandedFaq] = useState<number | null>(0);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !email.trim() || !message.trim()) return;
+    const nextErrors: typeof errors = {};
+    if (!name.trim()) nextErrors.name = 'Please enter your name.';
+    if (!email.trim()) {
+      nextErrors.email = 'Please enter your email address.';
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      nextErrors.email = 'Please enter a valid email address.';
+    }
+    if (!subject.trim()) nextErrors.subject = 'Please add a short subject.';
+    if (!message.trim()) nextErrors.message = 'Please write your message.';
 
-    submitContact(name, email, subject, message);
-    setSubmitted(true);
-    setName('');
-    setEmail('');
-    setSubject('');
-    setMessage('');
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
+
+    setIsSubmitting(true);
+    try {
+      await submitContact(name.trim(), email.trim(), subject.trim(), message.trim());
+      setSubmitted(true);
+      setName('');
+      setEmail('');
+      setSubject('');
+      setMessage('');
+      setErrors({});
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const faqs = [
     {
       q: 'How do I upload my story or PDF?',
-      a: 'Click the "Upload Story" button in the top navigation bar. Fill out your story details, genre, and synopsis, and either upload a PDF document or paste your chapters manually. Once submitted, our team reviews it for publishing.',
+      a: 'Click the "Upload Story" button in the top navigation bar. Fill out your story details, genre, and synopsis, and either upload a PDF document or paste your chapters manually. Once submitted, we review it before publishing.',
     },
     {
       q: 'Is it completely free to read and download on StoryNest?',
@@ -55,7 +76,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({ navigate }) => {
     },
     {
       q: 'How can I report copyright violations or inappropriate content?',
-      a: 'When viewing any story, click the "Report Story" flag button in the bottom or side control bar. Our editorial team inspects every report within 24 hours.',
+      a: 'When viewing any story, click the "Report Story" flag button in the bottom or side control bar. We inspect every report within 24 hours.',
     },
   ];
 
@@ -80,95 +101,165 @@ export const ContactPage: React.FC<ContactPageProps> = ({ navigate }) => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 mb-16">
         {/* Left Form Box (7 cols) */}
         <div className="lg:col-span-7 bg-[#0b111e] border border-slate-800/90 rounded-2xl p-6 sm:p-8 shadow-xl">
-          <h3 className="font-serif-heading text-xl font-bold text-slate-100 mb-1">
+          <h2 className="font-serif-heading text-xl font-bold text-slate-100 mb-1">
             Send Us a Message
-          </h3>
+          </h2>
           <p className="text-xs text-slate-400 mb-6">
             Fill in the details below and we will respond within 24 business hours.
           </p>
 
           {submitted ? (
-            <div className="py-12 text-center space-y-4 bg-slate-900/40 rounded-xl border border-emerald-500/30 p-6">
+            <div
+              role="status"
+              className="py-12 text-center space-y-4 bg-slate-900/40 rounded-xl border border-emerald-500/30 p-6"
+            >
               <CheckCircle2 className="w-12 h-12 text-emerald-400 mx-auto" />
-              <h4 className="font-serif-heading text-lg font-bold text-slate-100">
+              <h3 className="font-serif-heading text-lg font-bold text-slate-100">
                 Message Sent Successfully!
-              </h4>
+              </h3>
               <p className="text-xs text-slate-300 max-w-md mx-auto">
-                Thank you for reaching out. We have logged your query and will reply to your email address shortly.
+                Thank you for reaching out. We have received your message and will reply to your email address shortly.
               </p>
               <button
+                type="button"
                 onClick={() => setSubmitted(false)}
-                className="px-5 py-2 rounded-lg bg-amber-500 text-slate-950 font-bold text-xs hover:bg-amber-400 transition-colors"
+                className="px-5 py-2 rounded-lg bg-amber-500 text-slate-950 font-bold text-xs hover:bg-amber-400 transition-colors cursor-pointer"
               >
                 Send Another Message
               </button>
             </div>
           ) : (
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form onSubmit={handleSubmit} noValidate className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  <label htmlFor="contact-name" className="block text-xs font-semibold text-slate-300 mb-1.5">
                     Your Name
                   </label>
                   <input
+                    id="contact-name"
                     type="text"
-                    required
                     placeholder="Enter your name"
                     value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    className="w-full bg-[#070b14] border border-slate-700/80 rounded-lg px-3.5 py-2.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30"
+                    aria-invalid={Boolean(errors.name)}
+                    aria-describedby={errors.name ? 'contact-name-error' : undefined}
+                    onChange={(e) => {
+                      setName(e.target.value);
+                      if (errors.name) setErrors((prev) => ({ ...prev, name: undefined }));
+                    }}
+                    className={`w-full bg-[#070b14] border rounded-lg px-3.5 py-2.5 text-sm sm:text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-1 ${
+                      errors.name
+                        ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-500/30'
+                        : 'border-slate-700/80 focus:border-amber-500 focus:ring-amber-500/30'
+                    }`}
                   />
+                  {errors.name && (
+                    <p id="contact-name-error" className="mt-1 text-[11px] text-rose-400">
+                      {errors.name}
+                    </p>
+                  )}
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  <label htmlFor="contact-email" className="block text-xs font-semibold text-slate-300 mb-1.5">
                     Your Email
                   </label>
                   <input
+                    id="contact-email"
                     type="email"
-                    required
                     placeholder="Enter your email"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className="w-full bg-[#070b14] border border-slate-700/80 rounded-lg px-3.5 py-2.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30"
+                    aria-invalid={Boolean(errors.email)}
+                    aria-describedby={errors.email ? 'contact-email-error' : undefined}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      if (errors.email) setErrors((prev) => ({ ...prev, email: undefined }));
+                    }}
+                    className={`w-full bg-[#070b14] border rounded-lg px-3.5 py-2.5 text-sm sm:text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-1 ${
+                      errors.email
+                        ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-500/30'
+                        : 'border-slate-700/80 focus:border-amber-500 focus:ring-amber-500/30'
+                    }`}
                   />
+                  {errors.email && (
+                    <p id="contact-email-error" className="mt-1 text-[11px] text-rose-400">
+                      {errors.email}
+                    </p>
+                  )}
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                <label htmlFor="contact-subject" className="block text-xs font-semibold text-slate-300 mb-1.5">
                   Subject
                 </label>
                 <input
+                  id="contact-subject"
                   type="text"
-                  required
                   placeholder="How can we assist you?"
                   value={subject}
-                  onChange={(e) => setSubject(e.target.value)}
-                  className="w-full bg-[#070b14] border border-slate-700/80 rounded-lg px-3.5 py-2.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30"
+                  aria-invalid={Boolean(errors.subject)}
+                  aria-describedby={errors.subject ? 'contact-subject-error' : undefined}
+                  onChange={(e) => {
+                    setSubject(e.target.value);
+                    if (errors.subject) setErrors((prev) => ({ ...prev, subject: undefined }));
+                  }}
+                  className={`w-full bg-[#070b14] border rounded-lg px-3.5 py-2.5 text-sm sm:text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-1 ${
+                    errors.subject
+                      ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-500/30'
+                      : 'border-slate-700/80 focus:border-amber-500 focus:ring-amber-500/30'
+                  }`}
                 />
+                {errors.subject && (
+                  <p id="contact-subject-error" className="mt-1 text-[11px] text-rose-400">
+                    {errors.subject}
+                  </p>
+                )}
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                <label htmlFor="contact-message" className="block text-xs font-semibold text-slate-300 mb-1.5">
                   Your Message
                 </label>
                 <textarea
+                  id="contact-message"
                   rows={5}
-                  required
                   placeholder="Write your message here..."
                   value={message}
-                  onChange={(e) => setMessage(e.target.value)}
-                  className="w-full bg-[#070b14] border border-slate-700/80 rounded-lg p-3.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30 resize-y"
+                  aria-invalid={Boolean(errors.message)}
+                  aria-describedby={errors.message ? 'contact-message-error' : undefined}
+                  onChange={(e) => {
+                    setMessage(e.target.value);
+                    if (errors.message) setErrors((prev) => ({ ...prev, message: undefined }));
+                  }}
+                  className={`w-full bg-[#070b14] border rounded-lg p-3.5 text-sm sm:text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-1 resize-y ${
+                    errors.message
+                      ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-500/30'
+                      : 'border-slate-700/80 focus:border-amber-500 focus:ring-amber-500/30'
+                  }`}
                 />
+                {errors.message && (
+                  <p id="contact-message-error" className="mt-1 text-[11px] text-rose-400">
+                    {errors.message}
+                  </p>
+                )}
               </div>
 
               <button
                 type="submit"
-                className="w-full sm:w-auto px-6 py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-all duration-200 shadow-md shadow-amber-500/20 flex items-center justify-center gap-2"
+                disabled={isSubmitting}
+                className="w-full sm:w-auto px-6 py-2.5 min-h-[44px] rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-slate-950 font-bold text-xs transition-all duration-200 shadow-md shadow-amber-500/20 flex items-center justify-center gap-2 cursor-pointer"
               >
-                <span>Send Message</span>
-                <Send className="w-3.5 h-3.5" />
+                {isSubmitting ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Sending...</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Send Message</span>
+                    <Send className="w-3.5 h-3.5" />
+                  </>
+                )}
               </button>
             </form>
           )}
@@ -177,11 +268,11 @@ export const ContactPage: React.FC<ContactPageProps> = ({ navigate }) => {
         {/* Right Info Box (5 cols) */}
         <div className="lg:col-span-5 flex flex-col justify-between gap-6 bg-[#0b111e] border border-slate-800/90 rounded-2xl p-6 sm:p-8 shadow-xl">
           <div>
-            <h3 className="font-serif-heading text-xl font-bold text-slate-100 mb-1">
+            <h2 className="font-serif-heading text-xl font-bold text-slate-100 mb-1">
               Contact Information
-            </h3>
+            </h2>
             <p className="text-xs text-slate-400 mb-6">
-              Connect directly with our support, editorial, or community management desk.
+              Connect directly via email, Instagram, or the contact form.
             </p>
 
             <div className="space-y-5">
@@ -190,30 +281,14 @@ export const ContactPage: React.FC<ContactPageProps> = ({ navigate }) => {
                   <Mail className="w-4 h-4 text-amber-400" />
                 </div>
                 <div>
-                  <h4 className="text-xs font-semibold text-slate-200">Email Address</h4>
+                  <h3 className="text-xs font-semibold text-slate-200">Email Address</h3>
                   <a
                     href="mailto:nithinofficial3093@gmail.com"
                     className="text-xs text-slate-300 hover:text-amber-400 mt-0.5 block transition-colors"
                   >
                     nithinofficial3093@gmail.com
                   </a>
-                  <p className="text-[11px] text-slate-500">Official Author & Support Desk</p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-3.5">
-                <div className="w-9 h-9 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center shrink-0">
-                  <Phone className="w-4 h-4 text-amber-400" />
-                </div>
-                <div>
-                  <h4 className="text-xs font-semibold text-slate-200">Phone & WhatsApp</h4>
-                  <a
-                    href="tel:7093569420"
-                    className="text-xs text-slate-300 hover:text-amber-400 mt-0.5 block transition-colors"
-                  >
-                    7093569420
-                  </a>
-                  <p className="text-[11px] text-slate-500">Available on Call & WhatsApp</p>
+                  <p className="text-[11px] text-slate-400">Official Author & Support Desk</p>
                 </div>
               </div>
 
@@ -222,7 +297,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({ navigate }) => {
                   <MapPin className="w-4 h-4 text-amber-400" />
                 </div>
                 <div>
-                  <h4 className="text-xs font-semibold text-slate-200">Location</h4>
+                  <h3 className="text-xs font-semibold text-slate-200">Location</h3>
                   <p className="text-xs text-slate-300 mt-0.5">
                     Andhra Pradesh, India
                   </p>
@@ -233,7 +308,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({ navigate }) => {
 
           {/* Social Links Section */}
           <div className="pt-6 border-t border-slate-800">
-            <h4 className="text-xs font-semibold text-slate-300 mb-3">Connect on Instagram & Socials</h4>
+            <h3 className="text-xs font-semibold text-slate-300 mb-3">Connect on Instagram & Socials</h3>
             <div className="flex items-center gap-3">
               <a
                 href="https://www.instagram.com/nithinreddy3093/"
@@ -248,18 +323,10 @@ export const ContactPage: React.FC<ContactPageProps> = ({ navigate }) => {
               <a
                 href="mailto:nithinofficial3093@gmail.com"
                 className="w-9 h-9 rounded-xl bg-slate-900 border border-slate-800 hover:border-amber-500/40 text-slate-300 hover:text-amber-400 flex items-center justify-center transition-colors"
-                aria-label="Email"
+                aria-label="Email StoryNest"
                 title="Send Email"
               >
                 <Mail className="w-4 h-4" />
-              </a>
-              <a
-                href="tel:7093569420"
-                className="w-9 h-9 rounded-xl bg-slate-900 border border-slate-800 hover:border-amber-500/40 text-slate-300 hover:text-amber-400 flex items-center justify-center transition-colors"
-                aria-label="Call"
-                title="Call 7093569420"
-              >
-                <Phone className="w-4 h-4" />
               </a>
             </div>
           </div>
@@ -286,8 +353,12 @@ export const ContactPage: React.FC<ContactPageProps> = ({ navigate }) => {
                 className="rounded-xl bg-[#0b111e] border border-slate-800 overflow-hidden transition-colors"
               >
                 <button
+                  id={`faq-button-${idx}`}
+                  type="button"
+                  aria-expanded={isOpen}
+                  aria-controls={`faq-panel-${idx}`}
                   onClick={() => setExpandedFaq(isOpen ? null : idx)}
-                  className="w-full p-4 text-left flex items-center justify-between gap-4 text-xs font-bold text-slate-200 hover:text-amber-300 transition-colors"
+                  className="w-full p-4 text-left flex items-center justify-between gap-4 text-xs font-bold text-slate-200 hover:text-amber-300 transition-colors cursor-pointer"
                 >
                   <span>{faq.q}</span>
                   <ChevronDown
@@ -300,11 +371,14 @@ export const ContactPage: React.FC<ContactPageProps> = ({ navigate }) => {
                 <AnimatePresence>
                   {isOpen && (
                     <motion.div
+                      id={`faq-panel-${idx}`}
+                      role="region"
+                      aria-labelledby={`faq-button-${idx}`}
                       initial={{ height: 0, opacity: 0 }}
                       animate={{ height: 'auto', opacity: 1 }}
                       exit={{ height: 0, opacity: 0 }}
                       transition={{ duration: 0.2 }}
-                      className="px-4 pb-4 text-xs text-slate-400 leading-relaxed border-t border-slate-800/60 pt-3"
+                      className="px-4 pb-4 text-xs text-slate-300 leading-relaxed border-t border-slate-800/60 pt-3"
                     >
                       {faq.a}
                     </motion.div>

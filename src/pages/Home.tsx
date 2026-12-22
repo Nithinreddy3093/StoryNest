@@ -42,9 +42,9 @@ export const Home: React.FC<HomeProps> = ({ navigate, onOpenHowItWorks }) => {
     return true;
   });
 
-  const featuredStories = publishedStories.filter((s) => s.featured).length > 0
-    ? publishedStories.filter((s) => s.featured)
-    : publishedStories.slice(0, 5);
+  const flaggedFeatured = publishedStories.filter((s) => s.featured);
+  const featuredStories = (flaggedFeatured.length > 0 ? flaggedFeatured : publishedStories).slice(0, 6);
+  const showExplorePromoTile = featuredStories.length === 5;
 
   const getGenreIcon = (name: string) => {
     switch (name) {
@@ -70,9 +70,10 @@ export const Home: React.FC<HomeProps> = ({ navigate, onOpenHowItWorks }) => {
   return (
     <div className="min-h-screen text-slate-100 flex flex-col">
       {/* Hero Section */}
-      <section className="relative min-h-[420px] sm:min-h-[520px] lg:min-h-[560px] flex items-center justify-start overflow-hidden border-b border-amber-500/10">
+      <section className="relative min-h-[420px] sm:min-h-[520px] lg:min-h-[560px] flex items-center justify-start overflow-hidden">
         {/* Soft atmospheric gradient highlights */}
-        <div className="absolute inset-0 bg-gradient-to-r from-[#070b14]/95 via-[#070b14]/75 to-transparent pointer-events-none" />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#070b14]/95 via-[#070b14]/70 to-transparent pointer-events-none" />
+        <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#070b14]/70 via-[#070b14]/25 to-transparent pointer-events-none" />
 
         {/* Hero Content */}
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-20 w-full">
@@ -147,8 +148,8 @@ export const Home: React.FC<HomeProps> = ({ navigate, onOpenHowItWorks }) => {
 
         {/* Featured Stories Grid */}
         {storiesLoading && featuredStories.length === 0 ? (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-5" aria-label="Loading stories">
-            {Array.from({ length: 5 }).map((_, i) => (
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-3.5 sm:gap-5" aria-label="Loading stories">
+            {Array.from({ length: 6 }).map((_, i) => (
               <div
                 key={i}
                 className="rounded-2xl overflow-hidden bg-[#0b111e]/80 border border-slate-800/80 animate-pulse"
@@ -163,7 +164,7 @@ export const Home: React.FC<HomeProps> = ({ navigate, onOpenHowItWorks }) => {
             ))}
           </div>
         ) : featuredStories.length > 0 ? (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-5">
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-3.5 sm:gap-5">
             {featuredStories.map((story) => (
               <StoryCard
                 key={story.id}
@@ -171,6 +172,27 @@ export const Home: React.FC<HomeProps> = ({ navigate, onOpenHowItWorks }) => {
                 onSelectStory={(id) => navigate(`read:${id}`)}
               />
             ))}
+            {showExplorePromoTile && (
+              <button
+                type="button"
+                onClick={() => navigate('stories')}
+                className="group relative flex flex-col items-center justify-center text-center p-6 rounded-2xl bg-gradient-to-br from-[#0d1526]/90 via-[#0b111e]/95 to-amber-950/30 border border-dashed border-amber-500/35 hover:border-amber-400/70 shadow-lg transition-all duration-300 cursor-pointer min-h-[260px]"
+              >
+                <div className="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 mb-3 group-hover:scale-110 transition-transform">
+                  <BookOpen className="w-6 h-6" />
+                </div>
+                <h3 className="font-serif-heading text-lg sm:text-xl font-bold text-slate-100 group-hover:text-amber-300 transition-colors">
+                  View All Stories
+                </h3>
+                <p className="text-xs sm:text-sm text-slate-400 mt-1.5 max-w-[200px] leading-relaxed">
+                  Explore the full library of stories, series, and PDFs.
+                </p>
+                <span className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-semibold group-hover:bg-amber-500 group-hover:text-slate-950 transition-colors">
+                  <span>Browse Library</span>
+                  <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                </span>
+              </button>
+            )}
           </div>
         ) : (
           <div className="py-12 px-6 rounded-2xl bg-[#0b111e]/60 border border-slate-800/80 text-center flex flex-col items-center justify-center max-w-xl mx-auto">

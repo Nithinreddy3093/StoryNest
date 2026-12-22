@@ -175,13 +175,16 @@ export const SeriesDetailPage: React.FC<SeriesDetailPageProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
           {/* Cover Art */}
           <div className="lg:col-span-4 flex justify-center">
-            <div className="relative w-full max-w-xs aspect-[3/4] rounded-2xl overflow-hidden shadow-2xl border border-slate-700/80 group">
+            <div className="relative w-full max-w-xs aspect-[3/4] rounded-2xl overflow-hidden shadow-2xl border border-slate-700/80 bg-slate-800/70 group">
               <img
                 src={
                   series.coverUrl ||
                   'https://images.unsplash.com/photo-1518199266791-5375a83190b7?q=80&w=1000&auto=format&fit=crop'
                 }
                 alt={series.title}
+                width={320}
+                height={427}
+                loading="lazy"
                 className="w-full h-full object-cover"
                 referrerPolicy="no-referrer"
               />
@@ -239,8 +242,8 @@ export const SeriesDetailPage: React.FC<SeriesDetailPageProps> = ({
                   {seriesStories.length} {seriesStories.length === 1 ? 'Volume' : 'Volumes / Books'}
                 </span>
               </div>
-              <div className="flex items-center gap-2">
-                <Calendar className="w-4 h-4 text-slate-500" />
+              <div className="flex items-center gap-2 text-slate-300">
+                <Calendar className="w-4 h-4 text-slate-400" />
                 <span>
                   Updated {new Date(series.updatedAt || series.createdAt).toLocaleDateString()}
                 </span>
@@ -426,7 +429,7 @@ export const SeriesDetailPage: React.FC<SeriesDetailPageProps> = ({
                         {story.description}
                       </p>
 
-                      <div className="flex items-center gap-4 text-[11px] text-slate-500 pt-1">
+                      <div className="flex items-center gap-4 text-[11px] text-slate-400 pt-1">
                         <span>{story.chapters?.length || 1} Chapters</span>
                         <span>{story.views || 0} views</span>
                         <span>{story.likes || 0} likes</span>
@@ -443,6 +446,7 @@ export const SeriesDetailPage: React.FC<SeriesDetailPageProps> = ({
                           onClick={() => moveStory(index, 'up')}
                           className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-30 text-slate-200 transition-colors"
                           title="Move up"
+                          aria-label={`Move ${story.title} up`}
                         >
                           <ArrowUp className="w-4 h-4" />
                         </button>
@@ -451,6 +455,7 @@ export const SeriesDetailPage: React.FC<SeriesDetailPageProps> = ({
                           onClick={() => moveStory(index, 'down')}
                           className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-30 text-slate-200 transition-colors"
                           title="Move down"
+                          aria-label={`Move ${story.title} down`}
                         >
                           <ArrowDown className="w-4 h-4" />
                         </button>
@@ -468,8 +473,9 @@ export const SeriesDetailPage: React.FC<SeriesDetailPageProps> = ({
                         {isAuthor && (
                           <button
                             onClick={() => removeStoryFromSeries(story.id)}
-                            className="p-2.5 min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 rounded-xl text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors flex items-center justify-center"
+                            className="p-2.5 min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 rounded-xl text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors flex items-center justify-center"
                             title="Remove from series (keeps story in library)"
+                            aria-label={`Remove ${story.title} from series`}
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -503,6 +509,7 @@ export const SeriesDetailPage: React.FC<SeriesDetailPageProps> = ({
               <button
                 onClick={() => setIsAddStoryModalOpen(false)}
                 className="text-slate-400 hover:text-slate-200 p-1"
+                aria-label="Close modal"
               >
                 ✕
               </button>
@@ -555,7 +562,7 @@ export const SeriesDetailPage: React.FC<SeriesDetailPageProps> = ({
                     onChange={(e) => setPartNumberInput(parseInt(e.target.value) || 1)}
                     className="w-full bg-[#070b14] border border-slate-700 rounded-xl px-3.5 py-2.5 min-h-[44px] text-base sm:text-xs text-slate-100 focus:outline-none focus:border-amber-500"
                   />
-                  <p className="text-[11px] text-slate-500 mt-1">
+                  <p className="text-[11px] text-slate-400 mt-1">
                     Stories in the series will be displayed in sequential order according to this number.
                   </p>
                 </div>

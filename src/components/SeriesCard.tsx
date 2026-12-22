@@ -44,13 +44,16 @@ export const SeriesCard: React.FC<SeriesCardProps> = ({
       className="group relative flex flex-col bg-[#0b111e] border border-slate-800/90 hover:border-amber-500/50 rounded-2xl overflow-hidden shadow-lg hover:shadow-2xl hover:shadow-amber-500/5 transition-all duration-300 cursor-pointer text-left"
     >
       {/* Cover and Stack Effect */}
-      <div className="relative aspect-[16/10] w-full overflow-hidden bg-slate-900">
+      <div className="relative aspect-[16/10] w-full overflow-hidden bg-slate-800/70">
         <img
           src={
             series.coverUrl ||
             'https://images.unsplash.com/photo-1518199266791-5375a83190b7?q=80&w=1000&auto=format&fit=crop'
           }
           alt={series.title}
+          width={640}
+          height={400}
+          loading="lazy"
           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
           referrerPolicy="no-referrer"
         />
@@ -101,7 +104,7 @@ export const SeriesCard: React.FC<SeriesCardProps> = ({
 
         {/* Footer info & CTA */}
         <div className="pt-3 border-t border-slate-800/80 flex items-center justify-between text-xs text-slate-400">
-          <span className="text-[11px] text-slate-500">
+          <span className="text-[11px] text-slate-400">
             Updated {new Date(series.updatedAt || series.createdAt).toLocaleDateString()}
           </span>
           <span className="font-semibold text-amber-400 group-hover:translate-x-1 transition-transform flex items-center gap-1 text-xs">

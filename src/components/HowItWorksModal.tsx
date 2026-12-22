@@ -53,8 +53,10 @@ export const HowItWorksModal: React.FC<HowItWorksModalProps> = ({
         className="relative w-full max-w-2xl bg-[#0b111e] border border-slate-700 rounded-2xl shadow-2xl p-6 sm:p-8 text-slate-100 max-h-[90vh] overflow-y-auto"
       >
         <button
+          type="button"
           onClick={onClose}
-          className="absolute top-4 right-4 p-2 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors"
+          aria-label="Close modal"
+          className="absolute top-4 right-4 p-2 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
         >
           <X className="w-5 h-5" />
         </button>
@@ -85,9 +87,9 @@ export const HowItWorksModal: React.FC<HowItWorksModalProps> = ({
                 <span className="font-serif-heading text-lg font-bold text-amber-500/40">{s.step}</span>
               </div>
               <div>
-                <h4 className="font-serif-heading text-base font-semibold text-slate-100 mb-1">
+                <h3 className="font-serif-heading text-base font-semibold text-slate-100 mb-1">
                   {s.title}
-                </h4>
+                </h3>
                 <p className="text-xs text-slate-400 leading-relaxed">{s.description}</p>
               </div>
             </div>

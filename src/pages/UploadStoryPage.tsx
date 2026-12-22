@@ -4,7 +4,7 @@ import { Story, Chapter, StoryGenre } from '../types';
 import { StoryCard } from '../components/StoryCard';
 import { CreateSeriesModal } from '../components/CreateSeriesModal';
 import { extractTextAndChaptersFromPdf, extractCoverImageFromPdf } from '../utils/pdfExtractor';
-import { uploadStoryPdfToStorage } from '../utils/pdfStorage';
+import { uploadStoryPdfToStorage, uploadStoryCoverToStorage } from '../utils/pdfStorage';
 import { auth } from '../firebase';
 import confetti from 'canvas-confetti';
 import {
@@ -330,8 +330,15 @@ export const UploadStoryPage: React.FC<UploadStoryPageProps> = ({ navigate }) =>
         }
       }
 
-      // 3. Assemble complete Story entity with unique ID and references
-      const finalCover = customCoverUrl.trim() || coverImage;
+      // 3. Upload inline/extracted cover artwork to Firebase Storage (resized & compressed)
+      const rawCover = customCoverUrl.trim() || coverImage;
+      let finalCover = rawCover;
+      if (rawCover.startsWith('data:image/')) {
+        addToast('Optimizing and uploading cover artwork...', 'info');
+        finalCover = await uploadStoryCoverToStorage(storyId, rawCover);
+      }
+
+      // 4. Assemble complete Story entity with unique ID and references
       const sanitizedChapters = chapters.map((ch, idx) => ({
         id: ch.id || `chap-${storyId}-${idx + 1}`,
         chapterNumber: ch.chapterNumber || idx + 1,

@@ -18,11 +18,10 @@ export const StoriesPage: React.FC<StoriesPageProps> = ({ navigate, initialGenre
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
 
-  // Sync initial genre if changed from props
+  // Sync initial genre whenever route switches between plain stories and stories:<genre>
   useEffect(() => {
-    if (initialGenre) {
-      setSelectedGenre(initialGenre);
-    }
+    setSelectedGenre(initialGenre || 'All');
+    setCurrentPage(1);
   }, [initialGenre]);
 
   const genresList: { name: string; icon?: React.ReactNode }[] = [
@@ -115,10 +114,6 @@ export const StoriesPage: React.FC<StoriesPageProps> = ({ navigate, initialGenre
             <h1 className="font-serif-heading text-2xl sm:text-4xl font-bold text-slate-100">
               All Stories
             </h1>
-            <div className="flex items-center gap-1 text-amber-400">
-              <span className="text-slate-600">—</span>
-              <Sparkles className="w-4 h-4" />
-            </div>
           </div>
           <p className="text-sm text-slate-300 max-w-xl leading-relaxed">
             Dive into a world of emotions, experiences and imagination. Find your next favorite story.
@@ -157,7 +152,8 @@ export const StoriesPage: React.FC<StoriesPageProps> = ({ navigate, initialGenre
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as any)}
-              className="w-full sm:w-auto appearance-none bg-[#0b111e]/90 backdrop-blur-md text-base sm:text-sm text-slate-100 pl-3.5 pr-9 py-2.5 rounded-xl border border-slate-700/80 focus:border-amber-500 focus:outline-none cursor-pointer min-h-[44px]"
+              aria-label="Sort stories"
+              className="w-full sm:w-auto appearance-none [-webkit-appearance:none] [-moz-appearance:none] bg-[#0b111e]/90 bg-none backdrop-blur-md text-base sm:text-sm text-slate-100 pl-3.5 pr-9 py-2.5 rounded-xl border border-slate-700/80 focus:border-amber-500 focus:outline-none cursor-pointer min-h-[44px]"
             >
               <option value="newest">Newest First</option>
               <option value="oldest">Oldest First</option>
@@ -170,29 +166,71 @@ export const StoriesPage: React.FC<StoriesPageProps> = ({ navigate, initialGenre
         </div>
       </div>
 
-      {/* Genre Filter Tabs */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-3 mb-6 sm:mb-8 scrollbar-none -mx-3 px-3 sm:mx-0 sm:px-0">
-        {genresList.map((g) => {
-          const isActive = selectedGenre === g.name;
-          return (
+      {/* Genre Filter Tabs with right-edge horizontal scroll fade */}
+      <div className="relative mb-5 sm:mb-7 -mx-3 sm:mx-0">
+        <div className="flex items-center gap-2 overflow-x-auto pb-2 px-3 sm:px-0 pr-10 sm:pr-0 scrollbar-none">
+          {genresList.map((g) => {
+            const isActive = selectedGenre === g.name;
+            return (
+              <button
+                key={g.name}
+                onClick={() => {
+                  setSelectedGenre(g.name);
+                  setCurrentPage(1);
+                }}
+                className={`flex items-center gap-1.5 px-3.5 sm:px-4 py-2.5 rounded-xl text-sm sm:text-xs font-semibold whitespace-nowrap transition-all duration-200 shrink-0 min-h-[44px] active:scale-[0.97] cursor-pointer ${
+                  isActive
+                    ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/25'
+                    : 'bg-[#0b111e]/80 hover:bg-[#131c31] text-slate-200 hover:text-white border border-slate-800'
+                }`}
+              >
+                {g.icon}
+                <span>{g.name}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div
+          aria-hidden="true"
+          className="sm:hidden pointer-events-none absolute top-0 right-0 bottom-2 w-10 bg-gradient-to-l from-[#070b14] via-[#070b14]/80 to-transparent"
+        />
+      </div>
+
+      {/* Active Filter Indicator */}
+      {(selectedGenre !== 'All' || searchQuery.trim()) && (
+        <div className="flex flex-wrap items-center gap-2 mb-5 text-xs">
+          <span className="inline-flex items-center gap-1.5 text-slate-400">
+            <Filter className="w-3.5 h-3.5 text-amber-400" />
+            <span>Active filters:</span>
+          </span>
+          {selectedGenre !== 'All' && (
             <button
-              key={g.name}
+              type="button"
               onClick={() => {
-                setSelectedGenre(g.name);
+                setSelectedGenre('All');
                 setCurrentPage(1);
               }}
-              className={`flex items-center gap-1.5 px-3.5 sm:px-4 py-2.5 rounded-xl text-sm sm:text-xs font-semibold whitespace-nowrap transition-all duration-200 shrink-0 min-h-[44px] active:scale-[0.97] ${
-                isActive
-                  ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/25'
-                  : 'bg-[#0b111e]/80 hover:bg-[#131c31] text-slate-200 hover:text-white border border-slate-800'
-              }`}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/35 text-amber-300 font-medium hover:bg-amber-500/25 transition-colors cursor-pointer"
             >
-              {g.icon}
-              <span>{g.name}</span>
+              <span>Genre: {selectedGenre}</span>
+              <span aria-hidden="true">✕</span>
             </button>
-          );
-        })}
-      </div>
+          )}
+          {searchQuery.trim() && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery('');
+                setCurrentPage(1);
+              }}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/35 text-amber-300 font-medium hover:bg-amber-500/25 transition-colors cursor-pointer"
+            >
+              <span>Search: "{searchQuery.trim()}"</span>
+              <span aria-hidden="true">✕</span>
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Stories Grid */}
       {storiesLoading && stories.length === 0 ? (
