@@ -441,12 +441,12 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = React.memo(
           />
         </div>
 
-        {/* Exactly ONE visible page caption per page */}
+        {/* Exactly ONE visible page caption per page (single text node prevents double-space rendering) */}
         <div
           aria-hidden="true"
           className={`mt-1.5 mb-0.5 text-center text-[11px] font-mono tabular-nums ${pageCaptionColor}`}
         >
-          Page {pageNumber}
+          {`Page ${pageNumber}`}
         </div>
       </section>
     );
@@ -575,7 +575,9 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [isDownloading, setIsDownloading] = useState<boolean>(false);
   const [showPageJump, setShowPageJump] = useState<boolean>(false);
+  const [showZoomPopover, setShowZoomPopover] = useState<boolean>(false);
   const [showThumbnails, setShowThumbnails] = useState<boolean>(false);
+  const [chromeHidden, setChromeHidden] = useState<boolean>(false);
   const [jumpInputValue, setJumpInputValue] = useState<string>('1');
 
   // Container measurement via ResizeObserver
@@ -633,10 +635,12 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
     return () => ro.disconnect();
   }, []);
 
-  // Sync fullscreen state
+  // Sync fullscreen state (restore bars when leaving fullscreen)
   useEffect(() => {
     const onFsChange = () => {
-      setIsFullscreen(Boolean(document.fullscreenElement));
+      const fs = Boolean(document.fullscreenElement);
+      setIsFullscreen(fs);
+      if (!fs) setChromeHidden(false);
     };
     document.addEventListener('fullscreenchange', onFsChange);
     return () => document.removeEventListener('fullscreenchange', onFsChange);
@@ -873,6 +877,7 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
       setActivePage(clamped);
       setJumpInputValue(String(clamped));
       setShowPageJump(false);
+      setShowZoomPopover(false);
 
       if (viewMode === 'single') {
         scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'auto' });
@@ -923,9 +928,15 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
         if (showPageJump) {
           e.stopPropagation();
           setShowPageJump(false);
+        } else if (showZoomPopover) {
+          e.stopPropagation();
+          setShowZoomPopover(false);
         } else if (showThumbnails) {
           e.stopPropagation();
           setShowThumbnails(false);
+        } else if (chromeHidden) {
+          e.stopPropagation();
+          setChromeHidden(false);
         }
         return;
       }
@@ -961,7 +972,9 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
     activePage,
     viewMode,
     showPageJump,
+    showZoomPopover,
     showThumbnails,
+    chromeHidden,
     scrollToPage,
     handleZoomIn,
     handleZoomOut,
@@ -1033,7 +1046,7 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
 
   // Compute baseline fit dimensions (Fit Width vs Fit Page)
   const isNarrowMobile = viewportSize.width < 640;
-  const horizontalGutter = isNarrowMobile ? 16 : 48;
+  const horizontalGutter = isNarrowMobile ? 24 : 48;
   const fitWidthBase = isNarrowMobile
     ? Math.max(260, viewportSize.width - horizontalGutter)
     : Math.min(820, Math.max(320, viewportSize.width - horizontalGutter));
@@ -1043,9 +1056,31 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
     240,
     Math.round(((viewportSize.height || 640) - (isNarrowMobile ? 56 : 72)) / pageAspect)
   );
-  const baselineWidth = fitMode === 'page' ? Math.min(fitWidthBase, fitPageWidth) : fitWidthBase;
+  // Hide FitP toggle when portrait mobile fit-width already fits vertically (prevents no-op button)
+  const fitPageDiffers = fitWidthBase - fitPageWidth > 24;
+  const effectiveFitMode: PdfFitMode = fitPageDiffers ? fitMode : 'width';
+  const baselineWidth = effectiveFitMode === 'page' ? fitPageWidth : fitWidthBase;
   const targetPageWidth = Math.round(baselineWidth * zoomMultiplier);
   const progressPercent = totalPages > 0 ? Math.min(100, Math.round((activePage / totalPages) * 100)) : 0;
+
+  const zoomLabel =
+    Math.abs(zoomMultiplier - 1) < 0.03
+      ? effectiveFitMode === 'page'
+        ? 'Fit Pg'
+        : 'Fit'
+      : `${Math.round(zoomMultiplier * 100)}%`;
+
+  const handleStageClick = () => {
+    if (showPageJump) setShowPageJump(false);
+    if (showZoomPopover) setShowZoomPopover(false);
+    // Optional distraction-free bar toggle only inside mobile fullscreen mode
+    if (isFullscreen && isNarrowMobile && !showThumbnails && !showPageJump && !showZoomPopover) {
+      const selection = window.getSelection?.()?.toString() || '';
+      if (!selection) {
+        setChromeHidden((prev) => !prev);
+      }
+    }
+  };
 
   // Cohesive surface theme tokens matching Day / Sepia / Night across header, backdrop, drawers, and bottom bar
   const themeTokens =
@@ -1109,60 +1144,76 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
           : 'h-full rounded-none sm:rounded-2xl border-0 sm:border sm:border-slate-700/60'
       }`}
     >
-      {/* Reading Progress Bar */}
-      <div className={`h-0.5 w-full shrink-0 ${themeTokens.progressTrack}`}>
+      {/* Top Safe-Area + Progress Bar + Header */}
+      {!chromeHidden && (
         <div
-          className="h-full bg-amber-500 transition-[width] duration-200"
-          style={{ width: `${progressPercent}%` }}
-        />
-      </div>
-
-      {/* Slim Single Top Header */}
-      <header
-        className={`h-[52px] sm:h-14 px-2 sm:px-4 backdrop-blur-md border-b flex items-center justify-between gap-2 shrink-0 z-30 transition-colors duration-200 ${themeTokens.bar}`}
-      >
-        {/* Left: Back/Close + Title */}
-        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
-          <button
-            type="button"
-            onClick={onBack}
-            className={`min-h-[40px] min-w-[40px] sm:min-w-0 sm:px-2.5 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors shrink-0 active:scale-95 ${themeTokens.button}`}
-            aria-label={mode === 'modal' ? 'Close PDF reader' : 'Back to Story Reader'}
-            title={mode === 'modal' ? 'Close PDF Reader' : 'Back to Story Reader'}
-          >
-            {mode === 'modal' ? <X className="w-4 h-4" /> : <ArrowLeft className="w-4 h-4" />}
-            <span className="hidden sm:inline whitespace-nowrap">
-              {mode === 'modal' ? 'Close' : 'Back'}
-            </span>
-          </button>
-
-          {!isLoading && !errorMessage && totalPages > 1 && (
-            <button
-              type="button"
-              onClick={() => setShowThumbnails((v) => !v)}
-              className={`min-h-[40px] min-w-[40px] rounded-xl border flex items-center justify-center transition-colors shrink-0 ${
-                showThumbnails
-                  ? 'bg-amber-500 text-slate-950 border-amber-500'
-                  : themeTokens.button
-              }`}
-              aria-label="Toggle page thumbnails"
-              aria-pressed={showThumbnails}
-              title="Page Thumbnails"
-            >
-              <LayoutGrid className="w-4 h-4" />
-            </button>
-          )}
-
-          <div className="min-w-0 flex-1">
-            <h2 className="text-sm font-serif-heading font-semibold truncate">{story.title}</h2>
-            <p className={`text-[11px] truncate ${themeTokens.muted}`}>
-              {story.author}
-              {totalPages > 0 && !isLoading
-                ? ` · ${totalPages} ${totalPages === 1 ? 'page' : 'pages'}`
-                : ''}
-            </p>
+          className={`shrink-0 z-30 border-b pt-[env(safe-area-inset-top)] transition-colors duration-200 ${themeTokens.bar}`}
+        >
+          {/* Reading Progress Bar */}
+          <div className={`h-0.5 w-full ${themeTokens.progressTrack}`}>
+            <div
+              className="h-full bg-amber-500 transition-[width] duration-200"
+              style={{ width: `${progressPercent}%` }}
+            />
           </div>
-        </div>
+
+          {/* Slim Single Top Header */}
+          <header className="h-[54px] sm:h-14 px-2.5 sm:px-4 backdrop-blur-md flex items-center justify-between gap-2">
+            {/* Left: Back/Close + Thumbnails + Title */}
+            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
+              <button
+                type="button"
+                onClick={onBack}
+                className={`min-h-[42px] min-w-[42px] sm:min-h-[40px] sm:min-w-0 sm:px-2.5 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors shrink-0 active:scale-95 ${themeTokens.button}`}
+                aria-label={mode === 'modal' ? 'Close PDF reader' : 'Back to Story Reader'}
+                title={mode === 'modal' ? 'Close PDF Reader' : 'Back to Story Reader'}
+              >
+                {mode === 'modal' ? <X className="w-4 h-4" /> : <ArrowLeft className="w-4 h-4" />}
+                <span className="hidden sm:inline whitespace-nowrap">
+                  {mode === 'modal' ? 'Close' : 'Back'}
+                </span>
+              </button>
+
+              {!isLoading && !errorMessage && totalPages > 1 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowPageJump(false);
+                    setShowZoomPopover(false);
+                    setShowThumbnails((v) => !v);
+                  }}
+                  className={`min-h-[42px] min-w-[42px] sm:min-h-[40px] sm:min-w-[40px] rounded-xl border flex items-center justify-center transition-colors shrink-0 active:scale-95 ${
+                    showThumbnails
+                      ? 'bg-amber-500 text-slate-950 border-amber-500'
+                      : themeTokens.button
+                  }`}
+                  aria-label="Toggle page thumbnails"
+                  aria-pressed={showThumbnails}
+                  title="Page Thumbnails"
+                >
+                  <LayoutGrid className="w-4 h-4" />
+                </button>
+              )}
+
+              <div className="min-w-0 flex-1">
+                <h2 className="text-[13px] sm:text-sm font-serif-heading font-semibold truncate leading-tight">
+                  {story.title}
+                </h2>
+                <p className={`text-[11px] truncate leading-tight mt-0.5 ${themeTokens.muted}`}>
+                  <span className="hidden sm:inline">
+                    {story.author}
+                    {totalPages > 0 && !isLoading
+                      ? ` · ${totalPages} ${totalPages === 1 ? 'page' : 'pages'}`
+                      : ''}
+                  </span>
+                  <span className="sm:hidden">
+                    {totalPages > 0 && !isLoading
+                      ? `${totalPages} ${totalPages === 1 ? 'page' : 'pages'}`
+                      : story.author}
+                  </span>
+                </p>
+              </div>
+            </div>
 
         {/* Desktop Center: Paper Theme, Night Cover Toggle, Zoom, Fit, View Mode, Prev/Next Page */}
         {!isLoading && !errorMessage && totalPages > 0 && (
@@ -1222,15 +1273,11 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
               </button>
               <button
                 type="button"
-                onClick={handleToggleFitMode}
+                onClick={fitPageDiffers ? handleToggleFitMode : handleResetFit}
                 className="px-2 py-1 text-xs font-mono tabular-nums hover:text-amber-500 transition-colors whitespace-nowrap"
-                title="Toggle Fit Width / Fit Page (0 resets zoom)"
+                title={fitPageDiffers ? 'Toggle Fit Width / Fit Page (0 resets zoom)' : 'Reset to Fit Width (0)'}
               >
-                {Math.abs(zoomMultiplier - 1) < 0.03
-                  ? fitMode === 'page'
-                    ? 'Fit Pg'
-                    : 'Fit'
-                  : `${Math.round(zoomMultiplier * 100)}%`}
+                {zoomLabel}
               </button>
               <button
                 type="button"
@@ -1260,6 +1307,8 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
                 type="button"
                 onClick={() => {
                   setJumpInputValue(String(activePage));
+                  setShowZoomPopover(false);
+                  setShowThumbnails(false);
                   setShowPageJump((v) => !v);
                 }}
                 className="px-2 py-1 text-xs font-mono tabular-nums hover:text-amber-500 transition-colors whitespace-nowrap"
@@ -1318,7 +1367,7 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
             type="button"
             onClick={handleDownload}
             disabled={isDownloading}
-            className="min-h-[40px] min-w-[40px] sm:min-w-0 sm:px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs flex items-center justify-center gap-1.5 transition-all shadow-sm disabled:opacity-60 active:scale-95"
+            className="min-h-[42px] min-w-[42px] sm:min-h-[40px] sm:min-w-0 sm:px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs flex items-center justify-center gap-1.5 transition-all shadow-sm disabled:opacity-60 active:scale-95"
             aria-label="Download PDF"
             title="Download PDF"
           >
@@ -1333,7 +1382,7 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
           <button
             type="button"
             onClick={toggleFullscreen}
-            className={`min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border transition-colors ${themeTokens.button}`}
+            className={`min-h-[42px] min-w-[42px] sm:min-h-[40px] sm:min-w-[40px] flex items-center justify-center rounded-xl border transition-colors active:scale-95 ${themeTokens.button}`}
             aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
             title={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
           >
@@ -1341,54 +1390,66 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
           </button>
         </div>
       </header>
+        </div>
+      )}
 
-      {/* Main Content Area (Optional Thumbnail Drawer + Scrollable PDF Stage) */}
+      {/* Main Content Area (Desktop inline Thumbnail Drawer / Mobile Slide-Over Overlay + Full-Width PDF Stage) */}
       <div className="relative flex-1 flex min-h-0 overflow-hidden">
-        {/* Collapsible Thumbnail Drawer */}
+        {/* Thumbnail Drawer: Slide-over overlay below lg (< 1024px) so the PDF stage stays 100% width */}
         {showThumbnails && !isLoading && !errorMessage && pdfDoc && totalPages > 0 && (
-          <aside
-            aria-label="Page thumbnails"
-            className={`w-36 sm:w-44 shrink-0 border-r overflow-y-auto p-2.5 space-y-2 z-20 transition-colors duration-200 ${themeTokens.drawer}`}
-          >
-            <div className="flex items-center justify-between px-1 pb-1">
-              <span className={`text-[11px] font-semibold uppercase tracking-wider ${themeTokens.muted}`}>
-                Pages
-              </span>
-              <button
-                type="button"
-                onClick={() => setShowThumbnails(false)}
-                className={`p-1 rounded-lg ${themeTokens.buttonGhost}`}
-                aria-label="Close thumbnails"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-            <div className="space-y-2">
-              {pageNumbers.map((n) => (
-                <ThumbnailItem
-                  key={`thumb-${n}`}
-                  pdfDoc={pdfDoc}
-                  pageNumber={n}
-                  isActive={n === activePage}
-                  paperTheme={paperTheme}
-                  onSelect={(p) => {
-                    scrollToPage(p);
-                    if (isNarrowMobile) setShowThumbnails(false);
-                  }}
-                />
-              ))}
-            </div>
-          </aside>
+          <>
+            <div
+              onClick={() => setShowThumbnails(false)}
+              aria-hidden="true"
+              className="lg:hidden absolute inset-0 z-30 bg-black/50 backdrop-blur-[1px]"
+            />
+            <aside
+              aria-label="Page thumbnails"
+              className={`absolute lg:static inset-y-0 left-0 z-40 lg:z-20 w-[min(17rem,76vw)] lg:w-44 shrink-0 border-r overflow-y-auto overscroll-contain p-3 lg:p-2.5 space-y-2.5 shadow-2xl lg:shadow-none transition-colors duration-200 ${themeTokens.drawer}`}
+            >
+              <div className="flex items-center justify-between px-1 pb-1">
+                <span className={`text-xs font-semibold uppercase tracking-wider ${themeTokens.muted}`}>
+                  Pages
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowThumbnails(false)}
+                  className={`min-h-[40px] min-w-[40px] lg:min-h-0 lg:min-w-0 lg:p-1 flex items-center justify-center rounded-xl ${themeTokens.buttonGhost}`}
+                  aria-label="Close thumbnails"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="grid grid-cols-2 lg:grid-cols-1 gap-2">
+                {pageNumbers.map((n) => (
+                  <ThumbnailItem
+                    key={`thumb-${n}`}
+                    pdfDoc={pdfDoc}
+                    pageNumber={n}
+                    isActive={n === activePage}
+                    paperTheme={paperTheme}
+                    onSelect={(p) => {
+                      scrollToPage(p);
+                      if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+                        setShowThumbnails(false);
+                      }
+                    }}
+                  />
+                ))}
+              </div>
+            </aside>
+          </>
         )}
 
         {/* Scrollable PDF Stage — block w-max min-w-full with mx-auto pages prevents left/right edge clipping at >100% zoom */}
         <div
           ref={scrollContainerRef}
+          onClick={handleStageClick}
           onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
-          className={`flex-1 min-w-0 overflow-x-auto overflow-y-auto overscroll-contain transition-colors duration-200 ${themeTokens.backdrop}`}
-          style={{ WebkitOverflowScrolling: 'touch' }}
+          className={`flex-1 min-w-0 overflow-x-auto overflow-y-auto overscroll-x-contain overscroll-y-contain transition-colors duration-200 ${themeTokens.backdrop}`}
+          style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-x pan-y' }}
         >
           {/* Page-shaped Skeleton Loading State */}
           {isLoading && (
@@ -1458,7 +1519,7 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
           {/* Page Stack — block layout guarantees horizontal scrollbar reaches full left & right edges cleanly */}
           {!isLoading && !errorMessage && pdfDoc && totalPages > 0 && (
             <div
-              className="block min-w-full w-max px-2 sm:px-6 pt-3 sm:pt-6 pb-8 sm:pb-10 space-y-3 sm:space-y-5 origin-top"
+              className="block min-w-full w-max px-3 sm:px-6 pt-3 sm:pt-6 pb-8 sm:pb-10 space-y-3 sm:space-y-5 origin-top"
               style={
                 pinchPreviewScale !== 1
                   ? {
@@ -1492,17 +1553,105 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
         </div>
       </div>
 
+      {/* Click-away backdrop for Jump to Page & Zoom popovers */}
+      {(showPageJump || showZoomPopover) && (
+        <div
+          onClick={() => {
+            setShowPageJump(false);
+            setShowZoomPopover(false);
+          }}
+          aria-hidden="true"
+          className="fixed inset-0 z-30 bg-transparent"
+        />
+      )}
+
+      {/* Mobile Zoom Popover */}
+      {showZoomPopover && totalPages > 0 && (
+        <div
+          role="dialog"
+          aria-label="Zoom controls"
+          className={`lg:hidden absolute right-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 w-64 p-3.5 rounded-2xl border shadow-2xl space-y-3 ${themeTokens.popover}`}
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold">Zoom</span>
+            <button
+              type="button"
+              onClick={() => setShowZoomPopover(false)}
+              className={`min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg ${themeTokens.buttonGhost}`}
+              aria-label="Close zoom controls"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleZoomOut}
+              disabled={zoomMultiplier <= 0.75}
+              className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border disabled:opacity-35 ${themeTokens.button}`}
+              aria-label="Zoom out"
+            >
+              <ZoomOut className="w-4 h-4" />
+            </button>
+            <span className="flex-1 text-center text-sm font-mono tabular-nums font-bold text-amber-500">
+              {zoomLabel}
+            </span>
+            <button
+              type="button"
+              onClick={handleZoomIn}
+              disabled={zoomMultiplier >= 2.0}
+              className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border disabled:opacity-35 ${themeTokens.button}`}
+              aria-label="Zoom in"
+            >
+              <ZoomIn className="w-4 h-4" />
+            </button>
+          </div>
+          <div className="grid grid-cols-4 gap-1.5">
+            {[
+              { label: 'Fit', value: 1.0 },
+              { label: '125%', value: 1.25 },
+              { label: '150%', value: 1.5 },
+              { label: '200%', value: 2.0 },
+            ].map((preset) => {
+              const active = Math.abs(zoomMultiplier - preset.value) < 0.04;
+              return (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => {
+                    setFitMode('width');
+                    setZoomMultiplier(preset.value);
+                  }}
+                  className={`min-h-[40px] rounded-xl border text-xs font-mono tabular-nums font-semibold transition-colors ${
+                    active
+                      ? 'bg-amber-500 text-slate-950 border-amber-500'
+                      : themeTokens.button
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
+          <p className={`text-[11px] text-center ${themeTokens.muted}`}>
+            Tip: pinch or double-tap any page to zoom
+          </p>
+        </div>
+      )}
+
       {/* Page Jump Popover */}
       {showPageJump && totalPages > 0 && (
         <div
-          className={`absolute right-3 lg:right-28 bottom-16 lg:bottom-auto lg:top-16 z-40 w-64 p-4 rounded-2xl border shadow-2xl space-y-3 ${themeTokens.popover}`}
+          role="dialog"
+          aria-label="Jump to page"
+          className={`absolute left-1/2 -translate-x-1/2 lg:left-auto lg:translate-x-0 lg:right-28 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] lg:bottom-auto lg:top-16 z-40 w-[min(17rem,calc(100vw-1.5rem))] p-4 rounded-2xl border shadow-2xl space-y-3 ${themeTokens.popover}`}
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold">Jump to Page</span>
             <button
               type="button"
               onClick={() => setShowPageJump(false)}
-              className={`p-1 rounded-lg ${themeTokens.buttonGhost}`}
+              className={`min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg ${themeTokens.buttonGhost}`}
               aria-label="Close page jump"
             >
               <X className="w-4 h-4" />
@@ -1513,7 +1662,7 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
               type="button"
               disabled={activePage <= 1}
               onClick={() => scrollToPage(activePage - 1)}
-              className={`min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border disabled:opacity-35 ${themeTokens.button}`}
+              className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border disabled:opacity-35 ${themeTokens.button}`}
               aria-label="Previous page"
             >
               <ChevronLeft className="w-4 h-4" />
@@ -1532,12 +1681,12 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
                 max={totalPages}
                 value={jumpInputValue}
                 onChange={(e) => setJumpInputValue(e.target.value)}
-                className={`w-full min-h-[40px] border rounded-xl px-2 text-base sm:text-sm font-mono tabular-nums text-center focus:outline-none focus:border-amber-500 ${themeTokens.input}`}
+                className={`w-full min-h-[44px] border rounded-xl px-2 text-base sm:text-sm font-mono tabular-nums text-center focus:outline-none focus:border-amber-500 ${themeTokens.input}`}
                 aria-label="Page number"
               />
               <button
                 type="submit"
-                className="min-h-[40px] px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs shrink-0"
+                className="min-h-[44px] px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs shrink-0"
               >
                 Go
               </button>
@@ -1546,7 +1695,7 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
               type="button"
               disabled={activePage >= totalPages}
               onClick={() => scrollToPage(activePage + 1)}
-              className={`min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border disabled:opacity-35 ${themeTokens.button}`}
+              className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border disabled:opacity-35 ${themeTokens.button}`}
               aria-label="Next page"
             >
               <ChevronRight className="w-4 h-4" />
@@ -1565,7 +1714,7 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
             <button
               type="button"
               onClick={() => setInvertDarkPages((v) => !v)}
-              className={`w-full py-2 px-3 rounded-xl border text-xs font-medium flex items-center justify-center gap-1.5 ${
+              className={`w-full min-h-[42px] py-2 px-3 rounded-xl border text-xs font-medium flex items-center justify-center gap-1.5 ${
                 invertDarkPages
                   ? 'bg-amber-500/20 border-amber-500/50 text-amber-500'
                   : themeTokens.button
@@ -1579,86 +1728,105 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
         </div>
       )}
 
-      {/* Mobile/Tablet Bottom Bar (< lg) — cleanly outside scroll stage so scrollbars never collide */}
-      {!isLoading && !errorMessage && totalPages > 0 && (
+      {/* Mobile/Tablet Bottom Bar (< lg) — generous >=44px touch targets & safe-area inset */}
+      {!chromeHidden && !isLoading && !errorMessage && totalPages > 0 && (
         <div
-          className={`lg:hidden min-h-[56px] pb-safe px-2 backdrop-blur-md border-t flex items-center justify-between gap-1.5 shrink-0 z-30 transition-colors duration-200 ${themeTokens.bar}`}
+          className={`lg:hidden min-h-[60px] pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] px-2.5 backdrop-blur-md border-t flex items-center justify-between gap-2 shrink-0 z-30 transition-colors duration-200 ${themeTokens.bar}`}
         >
           {/* Paper Mode Cycle */}
           <button
             type="button"
             onClick={cyclePaperTheme}
-            className={`min-h-[42px] px-2.5 rounded-xl border text-xs font-semibold flex items-center gap-1 transition-colors active:scale-95 shrink-0 ${themeTokens.button}`}
+            className={`min-h-[44px] min-w-[44px] sm:px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors active:scale-95 shrink-0 ${themeTokens.button}`}
             aria-label={`Paper mode: ${paperThemeMeta[paperTheme].label}. Tap to switch.`}
           >
             {paperThemeMeta[paperTheme].icon}
-            <span className="hidden xs:inline sm:inline">{paperThemeMeta[paperTheme].label}</span>
+            <span className="hidden sm:inline">{paperThemeMeta[paperTheme].label}</span>
           </button>
 
-          {/* Touch Zoom Controls */}
-          <div className={`flex items-center rounded-xl border p-0.5 ${themeTokens.surface}`}>
+          {/* Prev / Page Jump / Next (>=44px tap areas) */}
+          <div className={`flex items-center rounded-xl border p-0.5 shrink-0 ${themeTokens.surface}`}>
+            <button
+              type="button"
+              disabled={activePage <= 1}
+              onClick={() => scrollToPage(activePage - 1)}
+              className={`min-h-[44px] min-w-[44px] flex items-center justify-center disabled:opacity-35 rounded-lg active:scale-95 ${themeTokens.buttonGhost}`}
+              aria-label="Previous page"
+            >
+              <ChevronLeft className="w-5 h-5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setJumpInputValue(String(activePage));
+                setShowZoomPopover(false);
+                setShowThumbnails(false);
+                setShowPageJump((v) => !v);
+              }}
+              className="min-h-[44px] min-w-[58px] px-2 text-xs font-mono tabular-nums whitespace-nowrap rounded-lg active:scale-95"
+              aria-label={`Page ${activePage} of ${totalPages}. Tap to jump.`}
+            >
+              <span className="text-amber-500 font-bold">{activePage}</span>
+              <span className={themeTokens.muted}> / {totalPages}</span>
+            </button>
+            <button
+              type="button"
+              disabled={activePage >= totalPages}
+              onClick={() => scrollToPage(activePage + 1)}
+              className={`min-h-[44px] min-w-[44px] flex items-center justify-center disabled:opacity-35 rounded-lg active:scale-95 ${themeTokens.buttonGhost}`}
+              aria-label="Next page"
+            >
+              <ChevronRight className="w-5 h-5" />
+            </button>
+          </div>
+
+          {/* Mobile Zoom Trigger Pill (< sm) opening Zoom popover */}
+          <button
+            type="button"
+            onClick={() => {
+              setShowPageJump(false);
+              setShowThumbnails(false);
+              setShowZoomPopover((v) => !v);
+            }}
+            className={`sm:hidden min-h-[44px] min-w-[68px] px-2.5 rounded-xl border text-xs font-mono tabular-nums font-semibold flex items-center justify-center gap-1 transition-colors active:scale-95 shrink-0 ${
+              showZoomPopover
+                ? 'bg-amber-500 text-slate-950 border-amber-500'
+                : themeTokens.button
+            }`}
+            aria-label={`Zoom: ${zoomLabel}. Tap to adjust zoom.`}
+            aria-expanded={showZoomPopover}
+          >
+            <ZoomIn className="w-3.5 h-3.5 shrink-0" />
+            <span>{zoomLabel}</span>
+          </button>
+
+          {/* Tablet Inline Zoom Controls (sm to lg) */}
+          <div className={`hidden sm:flex items-center rounded-xl border p-0.5 shrink-0 ${themeTokens.surface}`}>
             <button
               type="button"
               onClick={handleZoomOut}
               disabled={zoomMultiplier <= 0.75}
-              className={`min-h-[38px] min-w-[38px] flex items-center justify-center disabled:opacity-35 rounded-lg ${themeTokens.buttonGhost}`}
+              className={`min-h-[44px] min-w-[42px] flex items-center justify-center disabled:opacity-35 rounded-lg ${themeTokens.buttonGhost}`}
               aria-label="Zoom out"
             >
               <ZoomOut className="w-4 h-4" />
             </button>
             <button
               type="button"
-              onClick={handleToggleFitMode}
-              className="min-h-[38px] px-1.5 text-xs font-mono tabular-nums font-semibold text-amber-500 rounded-lg whitespace-nowrap"
-              aria-label="Toggle fit width or fit page"
+              onClick={fitPageDiffers ? handleToggleFitMode : handleResetFit}
+              className="min-h-[44px] px-2.5 text-xs font-mono tabular-nums font-semibold text-amber-500 rounded-lg whitespace-nowrap"
+              aria-label={fitPageDiffers ? 'Toggle fit width or fit page' : 'Reset zoom to fit width'}
             >
-              {Math.abs(zoomMultiplier - 1) < 0.03
-                ? fitMode === 'page'
-                  ? 'FitP'
-                  : 'Fit'
-                : `${Math.round(zoomMultiplier * 100)}%`}
+              {zoomLabel}
             </button>
             <button
               type="button"
               onClick={handleZoomIn}
               disabled={zoomMultiplier >= 2.0}
-              className={`min-h-[38px] min-w-[38px] flex items-center justify-center disabled:opacity-35 rounded-lg ${themeTokens.buttonGhost}`}
+              className={`min-h-[44px] min-w-[42px] flex items-center justify-center disabled:opacity-35 rounded-lg ${themeTokens.buttonGhost}`}
               aria-label="Zoom in"
             >
               <ZoomIn className="w-4 h-4" />
-            </button>
-          </div>
-
-          {/* Prev / Page / Next */}
-          <div className={`flex items-center rounded-xl border p-0.5 shrink-0 ${themeTokens.surface}`}>
-            <button
-              type="button"
-              disabled={activePage <= 1}
-              onClick={() => scrollToPage(activePage - 1)}
-              className={`min-h-[38px] min-w-[34px] flex items-center justify-center disabled:opacity-35 rounded-lg ${themeTokens.buttonGhost}`}
-              aria-label="Previous page"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setJumpInputValue(String(activePage));
-                setShowPageJump((v) => !v);
-              }}
-              className="min-h-[38px] px-1.5 text-xs font-mono tabular-nums whitespace-nowrap"
-              aria-label={`Page ${activePage} of ${totalPages}. Tap to jump.`}
-            >
-              <span className="text-amber-500 font-bold">{activePage}</span>/{totalPages}
-            </button>
-            <button
-              type="button"
-              disabled={activePage >= totalPages}
-              onClick={() => scrollToPage(activePage + 1)}
-              className={`min-h-[38px] min-w-[34px] flex items-center justify-center disabled:opacity-35 rounded-lg ${themeTokens.buttonGhost}`}
-              aria-label="Next page"
-            >
-              <ChevronRight className="w-4 h-4" />
             </button>
           </div>
         </div>
