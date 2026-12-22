@@ -402,13 +402,24 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
 
                     <button
                       onClick={() => {
-                        navigate('profile:history');
+                        navigate('library');
                         setUserDropdownOpen(false);
                       }}
                       className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg hover:bg-slate-800/80 text-slate-300 hover:text-amber-300 transition-colors"
                     >
                       <History className="w-4 h-4 text-slate-400" />
-                      <span>Reading History</span>
+                      <span>My Library</span>
+                    </button>
+
+                    <button
+                      onClick={() => {
+                        navigate('studio');
+                        setUserDropdownOpen(false);
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg hover:bg-slate-800/80 text-slate-300 hover:text-amber-300 transition-colors"
+                    >
+                      <BookOpen className="w-4 h-4 text-slate-400" />
+                      <span>Creator Studio</span>
                     </button>
 
                     <button
@@ -589,6 +600,28 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
                         {currentUser.followRequests.length}
                       </span>
                     )}
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      navigate('library');
+                      setMobileMenuOpen(false);
+                    }}
+                    className="flex items-center gap-2 px-3 py-2.5 rounded-xl bg-slate-900/60 border border-slate-800 text-slate-200 hover:text-white min-h-[46px]"
+                  >
+                    <History className="w-4 h-4 text-amber-400 shrink-0" />
+                    <span>My Library</span>
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      navigate('studio');
+                      setMobileMenuOpen(false);
+                    }}
+                    className="flex items-center gap-2 px-3 py-2.5 rounded-xl bg-slate-900/60 border border-slate-800 text-slate-200 hover:text-white min-h-[46px]"
+                  >
+                    <BookOpen className="w-4 h-4 text-amber-400 shrink-0" />
+                    <span>Creator Studio</span>
                   </button>
 
                   <button

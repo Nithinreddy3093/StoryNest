@@ -21,7 +21,11 @@ import {
   FileText,
   CheckCircle,
   AlertCircle,
+  Bell,
+  BellRing,
+  Clock,
 } from 'lucide-react';
+import { getCleanedChapters, getSeriesStats, getStoryReadMinutes, formatReadTime, getStoryFormatLabel } from '../utils/readingStats';
 
 interface SeriesDetailPageProps {
   seriesId: string;
@@ -41,6 +45,9 @@ export const SeriesDetailPage: React.FC<SeriesDetailPageProps> = ({
     addStoryToSeries,
     removeStoryFromSeries,
     reorderSeriesStories,
+    readingProgress,
+    toggleFollowSeries,
+    isFollowingSeries,
     addToast,
     openShareModal,
   } = useApp();
@@ -137,6 +144,34 @@ export const SeriesDetailPage: React.FC<SeriesDetailPageProps> = ({
   };
 
   const firstStory = seriesStories.length > 0 ? seriesStories[0] : null;
+  const seriesStats = getSeriesStats(seriesStories);
+  const following = isFollowingSeries(series.id);
+
+  // Pick next unfinished episode if reader has started this series
+  const resumeEntry = (() => {
+    for (let i = 0; i < seriesStories.length; i++) {
+      const s = seriesStories[i];
+      const prog = readingProgress[s.id];
+      const pct = prog?.progressPercentage ?? prog?.progressPercent ?? 0;
+      if (prog && !prog.completed && pct > 0 && pct < 95) {
+        return { story: s, partNumber: s.seriesPart || i + 1, isResume: true };
+      }
+    }
+    const anyCompleted = seriesStories.some((s) => {
+      const prog = readingProgress[s.id];
+      return prog?.completed || (prog?.progressPercentage ?? prog?.progressPercent ?? 0) >= 95;
+    });
+    if (anyCompleted) {
+      const nextIdx = seriesStories.findIndex((s) => {
+        const prog = readingProgress[s.id];
+        return !(prog?.completed || (prog?.progressPercentage ?? prog?.progressPercent ?? 0) >= 95);
+      });
+      if (nextIdx >= 0) {
+        return { story: seriesStories[nextIdx], partNumber: seriesStories[nextIdx].seriesPart || nextIdx + 1, isResume: true };
+      }
+    }
+    return firstStory ? { story: firstStory, partNumber: 1, isResume: false } : null;
+  })();
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-12 space-y-10 animate-fade-in">
@@ -235,12 +270,17 @@ export const SeriesDetailPage: React.FC<SeriesDetailPageProps> = ({
             )}
 
             {/* Quick Metrics */}
-            <div className="flex flex-wrap items-center gap-6 pt-2 text-xs text-slate-400 tabular-nums">
+            <div className="flex flex-wrap items-center gap-5 pt-2 text-xs text-slate-400 tabular-nums">
               <div className="flex items-center gap-2">
                 <BookOpen className="w-4 h-4 text-amber-400" />
                 <span className="font-semibold text-slate-200">
-                  {seriesStories.length} {seriesStories.length === 1 ? 'Volume' : 'Volumes / Books'}
+                  {seriesStats.partCount} {seriesStats.partCount === 1 ? 'Episode' : 'Episodes'} · {seriesStats.totalChapters}{' '}
+                  {seriesStats.totalChapters === 1 ? 'Chapter' : 'Chapters'}
                 </span>
+              </div>
+              <div className="flex items-center gap-1.5 text-slate-300">
+                <Clock className="w-4 h-4 text-amber-400/80" />
+                <span>{seriesStats.formattedReadTime} total</span>
               </div>
               <div className="flex items-center gap-2 text-slate-300">
                 <Calendar className="w-4 h-4 text-slate-400" />
@@ -250,15 +290,25 @@ export const SeriesDetailPage: React.FC<SeriesDetailPageProps> = ({
               </div>
             </div>
 
+            {series.releaseNote && (
+              <p className="text-xs text-amber-300/90 bg-amber-500/10 border border-amber-500/20 rounded-xl px-3.5 py-2 inline-block">
+                {series.releaseNote}
+              </p>
+            )}
+
             {/* Main Action Buttons */}
             <div className="flex flex-wrap items-center gap-3 pt-4">
-              {firstStory ? (
+              {resumeEntry ? (
                 <button
-                  onClick={() => navigate(`read:${firstStory.id}`)}
-                  className="w-full sm:w-auto px-6 py-3 min-h-[46px] rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm sm:text-xs flex items-center justify-center gap-2 transition-all shadow-lg shadow-amber-500/20"
+                  onClick={() => navigate(`read:${resumeEntry.story.id}`)}
+                  className="w-full sm:w-auto px-6 py-3 min-h-[46px] rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm sm:text-xs flex items-center justify-center gap-2 transition-all shadow-lg shadow-amber-500/20 cursor-pointer"
                 >
                   <BookOpen className="w-4 h-4" />
-                  <span>Start Reading Series (Part 1)</span>
+                  <span>
+                    {resumeEntry.isResume
+                      ? `Continue Part ${resumeEntry.partNumber}`
+                      : 'Start Reading Series (Part 1)'}
+                  </span>
                 </button>
               ) : (
                 <div className="px-4 py-2 rounded-xl bg-slate-800/80 border border-slate-700 text-xs text-slate-400">
@@ -267,11 +317,23 @@ export const SeriesDetailPage: React.FC<SeriesDetailPageProps> = ({
               )}
 
               <button
+                onClick={() => toggleFollowSeries(series.id)}
+                className={`w-full sm:w-auto px-4 py-3 min-h-[46px] rounded-xl border font-medium text-sm sm:text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                  following
+                    ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+                    : 'bg-slate-800/90 hover:bg-slate-700 text-slate-200 border-slate-700'
+                }`}
+              >
+                {following ? <BellRing className="w-4 h-4 text-amber-400" /> : <Bell className="w-4 h-4 text-slate-300" />}
+                <span>{following ? 'Following Series' : 'Follow Series'}</span>
+              </button>
+
+              <button
                 onClick={() => {
                   navigator.clipboard.writeText(`${window.location.origin}/#series:${series.id}`);
                   addToast('Series link copied to clipboard!', 'success');
                 }}
-                className="w-full sm:w-auto px-4 py-3 min-h-[46px] rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700 font-medium text-sm sm:text-xs flex items-center justify-center gap-2 transition-colors"
+                className="w-full sm:w-auto px-4 py-3 min-h-[46px] rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700 font-medium text-sm sm:text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
                 <Share2 className="w-4 h-4 text-amber-400" />
                 <span>Share Series</span>
@@ -375,6 +437,10 @@ export const SeriesDetailPage: React.FC<SeriesDetailPageProps> = ({
           <div className="space-y-4">
             {(isReordering ? orderedStories : seriesStories).map((story, index) => {
               const partNum = isReordering ? index + 1 : story.seriesPart || index + 1;
+              const cleanedCount = getCleanedChapters(story).length;
+              const partProg = readingProgress[story.id];
+              const pct = partProg?.progressPercentage ?? partProg?.progressPercent ?? 0;
+              const isDone = Boolean(partProg?.completed || pct >= 95);
               return (
                 <div
                   key={story.id}
@@ -383,13 +449,23 @@ export const SeriesDetailPage: React.FC<SeriesDetailPageProps> = ({
                   {/* Left: Part Number & Cover & Info */}
                   <div className="flex items-start sm:items-center gap-4 flex-1">
                     {/* Part Number Badge */}
-                    <div className="w-12 h-12 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex flex-col items-center justify-center shrink-0">
-                      <span className="text-[9px] uppercase font-black tracking-widest text-amber-400">
-                        Part
-                      </span>
-                      <span className="text-base font-black text-amber-300 leading-none">
-                        {partNum}
-                      </span>
+                    <div className={`w-12 h-12 rounded-2xl border flex flex-col items-center justify-center shrink-0 ${
+                      isDone
+                        ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
+                        : 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+                    }`}>
+                      {isDone ? (
+                        <CheckCircle className="w-5 h-5" />
+                      ) : (
+                        <>
+                          <span className="text-[9px] uppercase font-black tracking-widest opacity-80">
+                            Part
+                          </span>
+                          <span className="text-base font-black leading-none">
+                            {partNum}
+                          </span>
+                        </>
+                      )}
                     </div>
 
                     {/* Story Cover Thumbnail */}
@@ -411,9 +487,17 @@ export const SeriesDetailPage: React.FC<SeriesDetailPageProps> = ({
                         <span className="px-2 py-0.5 rounded-md bg-slate-800 text-amber-300 text-[10px] font-semibold border border-slate-700">
                           {story.genre}
                         </span>
-                        {story.pdfUrl && (
-                          <span className="px-2 py-0.5 rounded-md bg-blue-500/10 text-blue-400 text-[10px] font-semibold border border-blue-500/20 flex items-center gap-1">
-                            <FileText className="w-2.5 h-2.5" /> PDF
+                        <span className="px-2 py-0.5 rounded-md bg-slate-800/80 text-slate-300 text-[10px] font-medium border border-slate-700/80 inline-flex items-center gap-1">
+                          <FileText className="w-2.5 h-2.5 text-amber-400" />
+                          {getStoryFormatLabel(story)}
+                        </span>
+                        <span className="text-[11px] text-slate-400 inline-flex items-center gap-1 tabular-nums">
+                          <Clock className="w-3 h-3" />
+                          {formatReadTime(getStoryReadMinutes(story))}
+                        </span>
+                        {cleanedCount > 0 && (
+                          <span className="text-[11px] text-slate-500 tabular-nums">
+                            {cleanedCount} {cleanedCount === 1 ? 'chapter' : 'chapters'}
                           </span>
                         )}
                       </div>
@@ -429,8 +513,16 @@ export const SeriesDetailPage: React.FC<SeriesDetailPageProps> = ({
                         {story.description}
                       </p>
 
+                      {pct > 0 && !isDone && (
+                        <div className="pt-1 max-w-xs flex items-center gap-2">
+                          <div className="flex-1 h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                            <div className="h-full bg-amber-400 rounded-full" style={{ width: `${Math.max(5, pct)}%` }} />
+                          </div>
+                          <span className="text-[10px] text-amber-300 tabular-nums">{pct}%</span>
+                        </div>
+                      )}
+
                       <div className="flex items-center gap-4 text-[11px] text-slate-400 pt-1">
-                        <span>{story.chapters?.length || 1} Chapters</span>
                         <span>{story.views || 0} views</span>
                         <span>{story.likes || 0} likes</span>
                       </div>

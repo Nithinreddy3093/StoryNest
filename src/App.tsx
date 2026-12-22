@@ -4,6 +4,8 @@ import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { ToastContainer } from './components/ToastContainer';
 import { AppBackground } from './components/AppBackground';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { Loader2, Lock, ShieldAlert, LogIn, ArrowLeft } from 'lucide-react';
 
 // Eager Home for instant first paint
@@ -24,6 +26,9 @@ const SeriesDetailPage = lazy(() => import('./pages/SeriesDetailPage').then((m) 
 const SeriesListPage = lazy(() => import('./pages/SeriesListPage').then((m) => ({ default: m.SeriesListPage })));
 const PrivacyPage = lazy(() => import('./pages/PrivacyPage').then((m) => ({ default: m.PrivacyPage })));
 const TermsPage = lazy(() => import('./pages/TermsPage').then((m) => ({ default: m.TermsPage })));
+const MyLibraryPage = lazy(() => import('./pages/MyLibraryPage').then((m) => ({ default: m.MyLibraryPage })));
+const GuidelinesPage = lazy(() => import('./pages/GuidelinesPage').then((m) => ({ default: m.GuidelinesPage })));
+const CreatorStudioPage = lazy(() => import('./pages/CreatorStudioPage').then((m) => ({ default: m.CreatorStudioPage })));
 
 // Lazy-loaded modals (only fetched when opened)
 const AuthModal = lazy(() => import('./components/AuthModal').then((m) => ({ default: m.AuthModal })));
@@ -284,6 +289,19 @@ const AppContent: React.FC = () => {
         return <PrivacyPage navigate={navigate} />;
       case 'terms':
         return <TermsPage navigate={navigate} />;
+      case 'library':
+        return <MyLibraryPage navigate={navigate} />;
+      case 'guidelines':
+        return <GuidelinesPage navigate={navigate} />;
+      case 'studio':
+        return (
+          <ProtectedRoute
+            navigate={navigate}
+            fallbackMessage="Please sign in to open Creator Studio."
+          >
+            <CreatorStudioPage navigate={navigate} />
+          </ProtectedRoute>
+        );
       case 'upload':
         return (
           <ProtectedRoute
@@ -357,9 +375,12 @@ const AppContent: React.FC = () => {
       {/* Authentication Modal (lazy-mounted only when open) */}
       {showAuthModal && (
         <Suspense fallback={null}>
-          <AuthModal />
+          <AuthModal navigate={navigate} />
         </Suspense>
       )}
+
+      {/* Offline Status Indicator */}
+      <OfflineIndicator />
 
       {/* How It Works Walkthrough Modal (lazy-mounted only when open) */}
       {showHowItWorks && (
@@ -378,9 +399,11 @@ const AppContent: React.FC = () => {
 
 export function App() {
   return (
-    <AppProvider>
-      <AppContent />
-    </AppProvider>
+    <ErrorBoundary>
+      <AppProvider>
+        <AppContent />
+      </AppProvider>
+    </ErrorBoundary>
   );
 }
 

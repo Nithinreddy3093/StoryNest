@@ -51,6 +51,13 @@ service cloud.firestore {
              (!('followRequests' in data) || (data.followRequests is list && data.followRequests.size() <= 5000)) &&
              (!('website' in data) || (data.website is string && data.website.size() <= 300)) &&
              (!('instagramHandle' in data) || (data.instagramHandle is string && data.instagramHandle.size() <= 100)) &&
+             (!('location' in data) || (data.location is string && data.location.size() <= 120)) &&
+             (!('languages' in data) || (data.languages is list && data.languages.size() <= 20)) &&
+             (!('twitterHandle' in data) || (data.twitterHandle is string && data.twitterHandle.size() <= 100)) &&
+             (!('youtubeUrl' in data) || (data.youtubeUrl is string && data.youtubeUrl.size() <= 300)) &&
+             (!('supportLink' in data) || (data.supportLink is string && data.supportLink.size() <= 300)) &&
+             (!('pinnedStoryId' in data) || (data.pinnedStoryId is string && data.pinnedStoryId.size() <= 128)) &&
+             (!('followedSeriesIds' in data) || (data.followedSeriesIds is list && data.followedSeriesIds.size() <= 500)) &&
              (!('bookmarks' in data) || (data.bookmarks is list && data.bookmarks.size() <= 500)) &&
              (!('bookmarkedStoryIds' in data) || (data.bookmarkedStoryIds is list && data.bookmarkedStoryIds.size() <= 500)) &&
              (!('likedStoryIds' in data) || (data.likedStoryIds is list && data.likedStoryIds.size() <= 1000)) &&
@@ -80,7 +87,16 @@ service cloud.firestore {
     function isValidNotification(data) {
       return data.id is string && data.id.size() <= 128 &&
              data.recipientId is string && data.recipientId.size() <= 128 &&
-             data.type is string && (data.type == 'follow_request' || data.type == 'follow_accepted' || data.type == 'new_follower' || data.type == 'story_like' || data.type == 'story_reflection') &&
+             data.type is string && (
+               data.type == 'follow_request' ||
+               data.type == 'follow_accepted' ||
+               data.type == 'new_follower' ||
+               data.type == 'story_like' ||
+               data.type == 'story_reflection' ||
+               data.type == 'new_episode' ||
+               data.type == 'story_status' ||
+               data.type == 'reflection_reply'
+             ) &&
              data.actorId is string && data.actorId.size() <= 128 &&
              data.actorName is string && data.actorName.size() <= 100 &&
              data.read is bool &&
@@ -103,7 +119,12 @@ service cloud.firestore {
              (!('userAvatar' in data) || (data.userAvatar is string && data.userAvatar.size() <= 2000000)) &&
              (!('userRole' in data) || (data.userRole is string && (data.userRole == 'admin' || data.userRole == 'author' || data.userRole == 'reader'))) &&
              (!('likes' in data) || (data.likes is number)) &&
-             (!('likedBy' in data) || (data.likedBy is list && data.likedBy.size() <= 1000));
+             (!('likedBy' in data) || (data.likedBy is list && data.likedBy.size() <= 1000)) &&
+             (!('isSpoiler' in data) || (data.isSpoiler is bool)) &&
+             (!('isPinned' in data) || (data.isPinned is bool)) &&
+             (!('hidden' in data) || (data.hidden is bool)) &&
+             (!('replyToId' in data) || (data.replyToId is string && data.replyToId.size() <= 128)) &&
+             (!('authorReply' in data) || (data.authorReply is map));
     }
 
     function isValidStory(data) {
@@ -148,6 +169,8 @@ service cloud.firestore {
              (!('status' in data) || (data.status is string && (data.status == 'ongoing' || data.status == 'completed' || data.status == 'hiatus'))) &&
              (!('visibility' in data) || (data.visibility is string && (data.visibility == 'public' || data.visibility == 'private' || data.visibility == 'unlisted'))) &&
              (!('storyCount' in data) || (data.storyCount is number)) &&
+             (!('releaseNote' in data) || (data.releaseNote is string && data.releaseNote.size() <= 400)) &&
+             (!('followers' in data) || (data.followers is list && data.followers.size() <= 10000)) &&
              (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 100)) &&
              (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 100));
     }
@@ -173,21 +196,25 @@ service cloud.firestore {
 
     // Collections rules
 
-    // 1. Users
+    // 1. Users & Reading Progress Subcollection
     match /users/{userId} {
       allow get: if true;
       allow list: if true;
       allow create: if isSignedIn() && (request.auth.uid == userId || isAdmin()) && isValidUser(incoming());
       allow update: if isSignedIn() && (request.auth.uid == userId || isAdmin()) && isValidUser(incoming());
       allow delete: if isAdmin() || (isSignedIn() && request.auth.uid == userId);
+
+      match /readingProgress/{storyId} {
+        allow read, write, delete: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      }
     }
 
     // 2. Follows
     match /follows/{followId} {
       allow get, list: if true;
       allow create: if isSignedIn() && isValidId(followId) && isValidFollow(incoming());
-      allow update: if isSignedIn() && isValidId(followId) && isValidFollow(incoming());
-      allow delete: if isValidId(followId) && (isAdmin() || (isSignedIn() && (existing().followerId == request.auth.uid || existing().followingId == request.auth.uid)) || !isSignedIn());
+      allow update: if isSignedIn() && isValidId(followId) && isValidFollow(incoming()) && (existing().followerId == request.auth.uid || existing().followingId == request.auth.uid || isAdmin());
+      allow delete: if isSignedIn() && isValidId(followId) && (isAdmin() || existing().followerId == request.auth.uid || existing().followingId == request.auth.uid);
     }
 
     // 3. Notifications
@@ -206,9 +233,13 @@ service cloud.firestore {
     // 5. Stories (Digital reading library)
     match /stories/{storyId} {
       allow get, list: if true;
-      allow create: if isValidId(storyId) && isValidStory(incoming());
-      allow update: if isValidId(storyId) && isValidStory(incoming());
-      allow delete: if isValidId(storyId) && (isAdmin() || (isSignedIn() && existing().authorId == request.auth.uid) || !isSignedIn());
+      allow create: if isSignedIn() && isValidId(storyId) && isValidStory(incoming()) && (incoming().authorId == request.auth.uid || isAdmin());
+      allow update: if isValidId(storyId) && isValidStory(incoming()) && (
+        isAdmin() ||
+        (isSignedIn() && existing().authorId == request.auth.uid) ||
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['views', 'likes', 'rankingScore'])
+      );
+      allow delete: if isSignedIn() && isValidId(storyId) && (isAdmin() || existing().authorId == request.auth.uid);
     }
 
     // 6. Series (Story sagas and multi-book collections)
@@ -223,8 +254,13 @@ service cloud.firestore {
     match /reflections/{reflectionId} {
       allow get, list: if true;
       allow create: if isValidId(reflectionId) && isValidReflection(incoming());
-      allow update: if isValidId(reflectionId) && isValidReflection(incoming());
-      allow delete: if isValidId(reflectionId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid) || !isSignedIn());
+      allow update: if isValidId(reflectionId) && isValidReflection(incoming()) && (
+        isAdmin() ||
+        (isSignedIn() && existing().userId == request.auth.uid) ||
+        (isSignedIn() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['authorReply', 'isPinned', 'hidden'])) ||
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes', 'likedBy'])
+      );
+      allow delete: if isSignedIn() && isValidId(reflectionId) && (isAdmin() || existing().userId == request.auth.uid);
     }
 
     // 8. Reports

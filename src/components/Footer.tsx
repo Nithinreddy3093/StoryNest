@@ -81,6 +81,11 @@ export const Footer: React.FC<FooterProps> = ({ navigate }) => {
                 </button>
               </li>
               <li>
+                <button onClick={() => navigate('library')} className="hover:text-amber-300 transition-colors">
+                  My Library
+                </button>
+              </li>
+              <li>
                 <button onClick={() => navigate('upload')} className="hover:text-amber-300 transition-colors">
                   Publish a Story
                 </button>
@@ -158,6 +163,7 @@ export const Footer: React.FC<FooterProps> = ({ navigate }) => {
           <p>© {new Date().getFullYear()} StoryNest. All rights reserved. Stories that stay with you.</p>
           <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
             <button onClick={() => navigate('about')} className="hover:text-slate-300 py-1 cursor-pointer">About</button>
+            <button onClick={() => navigate('guidelines')} className="hover:text-slate-300 py-1 cursor-pointer">Guidelines</button>
             <button onClick={() => navigate('contact')} className="hover:text-slate-300 py-1 cursor-pointer">Contact & Help</button>
             <button onClick={() => navigate('privacy')} className="hover:text-slate-300 py-1 cursor-pointer">Privacy Policy</button>
             <button onClick={() => navigate('terms')} className="hover:text-slate-300 py-1 cursor-pointer">Terms of Service</button>

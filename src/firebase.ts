@@ -4,6 +4,8 @@ import {
   GoogleAuthProvider,
   EmailAuthProvider,
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   signOut as fbSignOut,
   onAuthStateChanged,
   signInWithEmailAndPassword,
@@ -119,6 +121,8 @@ testConnection();
 
 export {
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   fbSignOut,
   onAuthStateChanged,
   signInWithEmailAndPassword,
@@ -130,6 +134,7 @@ export {
   linkWithPopup,
   fetchSignInMethodsForEmail,
   EmailAuthProvider,
+  GoogleAuthProvider,
 };
 export { ref, uploadBytes, getDownloadURL };
 export type { FirebaseUser };

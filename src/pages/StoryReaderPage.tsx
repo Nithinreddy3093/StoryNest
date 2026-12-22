@@ -12,6 +12,16 @@ import {
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 
+import {
+  saveStoryOffline,
+  removeStoryOffline,
+  isStorySavedOffline,
+  getStoryRemainingMinutes,
+  formatReadTime,
+} from '../utils/readingStats';
+import { AudioMiniPlayer } from '../components/AudioMiniPlayer';
+import { QuoteShareModal } from '../components/QuoteShareModal';
+
 const ReportModal = lazy(() =>
   import('../components/ReportModal').then((m) => ({ default: m.ReportModal }))
 );
@@ -49,6 +59,9 @@ import {
   List,
   Type,
   X,
+  WifiOff,
+  Check,
+  RotateCcw,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
@@ -78,7 +91,9 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
     isLiked,
     toggleLike,
     recordView,
+    readingProgress,
     updateReadingProgress,
+    resetReadingProgress,
     addToast,
     currentUser,
     openShareModal,
@@ -144,9 +159,41 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
     SPACING_PRESETS.find((p) => p.lineHeight === lineHeight) || SPACING_PRESETS[1];
   const [autoScrollActive, setAutoScrollActive] = useState<boolean>(false);
   const [autoScrollSpeed, setAutoScrollSpeed] = useState<number>(1);
+  const [fontFamily, setFontFamily] = useState<'serif' | 'sans' | 'soft'>(() => {
+    try {
+      const saved = localStorage.getItem('storynest_reader_font_family');
+      if (saved === 'serif' || saved === 'sans' || saved === 'soft') return saved;
+    } catch {}
+    return 'serif';
+  });
+  const [readingWidth, setReadingWidth] = useState<'narrow' | 'medium' | 'wide'>(() => {
+    try {
+      const saved = localStorage.getItem('storynest_reader_width');
+      if (saved === 'narrow' || saved === 'medium' || saved === 'wide') return saved;
+    } catch {}
+    return 'medium';
+  });
+  const [dimmerLevel, setDimmerLevel] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem('storynest_reader_dimmer'));
+      if (!Number.isNaN(saved) && saved >= 65 && saved <= 100) return saved;
+    } catch {}
+    return 100;
+  });
 
   // Mobile bottom sheet state ('chapters' | 'display' | null)
   const [mobileSheet, setMobileSheet] = useState<'chapters' | 'display' | null>(null);
+
+  // Resume banner state
+  const [resumedBanner, setResumedBanner] = useState<{ chapter: number } | null>(null);
+  const hasAttemptedResumeRef = useRef<string | null>(null);
+
+  // Offline save state
+  const [savedOffline, setSavedOffline] = useState<boolean>(() => isStorySavedOffline(storyId));
+
+  // Quote selection & share card modal
+  const [selectedQuote, setSelectedQuote] = useState<string>('');
+  const [quoteModalOpen, setQuoteModalOpen] = useState<boolean>(false);
 
   // Persist reading settings
   useEffect(() => {
@@ -154,11 +201,19 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
       localStorage.setItem('storynest_reader_theme', theme);
       localStorage.setItem('storynest_reader_font_size', String(fontSize));
       localStorage.setItem('storynest_reader_line_height', String(lineHeight));
+      localStorage.setItem('storynest_reader_font_family', fontFamily);
+      localStorage.setItem('storynest_reader_width', readingWidth);
+      localStorage.setItem('storynest_reader_dimmer', String(dimmerLevel));
     } catch {}
-  }, [theme, fontSize, lineHeight]);
+  }, [theme, fontSize, lineHeight, fontFamily, readingWidth, dimmerLevel]);
 
-  // Text-To-Speech Narration
+  // Enhanced Text-To-Speech Mini-Player
   const [isSpeaking, setIsSpeaking] = useState<boolean>(false);
+  const [audioPlayerOpen, setAudioPlayerOpen] = useState<boolean>(false);
+  const [audioParagraphIndex, setAudioParagraphIndex] = useState<number>(0);
+  const [audioRate, setAudioRate] = useState<number>(1);
+  const [selectedVoiceURI, setSelectedVoiceURI] = useState<string>('');
+  const audioActiveRef = useRef<boolean>(false);
 
   // Modals
   const [showReportModal, setShowReportModal] = useState<boolean>(false);
@@ -167,10 +222,23 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
   // Reflections / thoughts state
   const [commentInput, setCommentInput] = useState<string>('');
   const [guestNameInput, setGuestNameInput] = useState<string>('');
+  const [isSpoilerDraft, setIsSpoilerDraft] = useState<boolean>(false);
+  const [reflectionSort, setReflectionSort] = useState<'newest' | 'top'>('newest');
+  const [revealedSpoilers, setRevealedSpoilers] = useState<Record<string, boolean>>({});
   const [isSubmittingReflection, setIsSubmittingReflection] = useState<boolean>(false);
   const [deletingReflectionId, setDeletingReflectionId] = useState<string | null>(null);
 
-  const storyReflections = getStoryReflections(story?.id || storyId);
+  const storyReflections = useMemo(() => {
+    const raw = getStoryReflections(story?.id || storyId).filter((r) => !r.hidden);
+    const sorted = [...raw].sort((a, b) => {
+      if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
+      if (reflectionSort === 'top') {
+        return (b.likes || 0) - (a.likes || 0);
+      }
+      return (b.createdAt || '').localeCompare(a.createdAt || '');
+    });
+    return sorted;
+  }, [getStoryReflections, story?.id, storyId, reflectionSort, reflections]);
 
   // Scroll ref
   const readerContentRef = useRef<HTMLDivElement>(null);
@@ -256,16 +324,51 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
     }
   }, [story, initialChapterId]);
 
-  // Track and update reading progress for this specific story
+  // Restore chapter & scroll position once per story visit
+  useEffect(() => {
+    if (!story || initialChapterId || hasAttemptedResumeRef.current === story.id) return;
+    const saved = readingProgress[story.id];
+    if (!saved) {
+      hasAttemptedResumeRef.current = story.id;
+      return;
+    }
+    const targetChapterIdx = Math.max(
+      0,
+      Math.min((story.chapters?.length || 1) - 1, (saved.chapterIndex ?? (saved.currentChapter || 1) - 1))
+    );
+    const savedScrollPct = saved.scrollPercent ?? 0;
+    if (targetChapterIdx > 0 || savedScrollPct > 8) {
+      setCurrentChapterIndex(targetChapterIdx);
+      setResumedBanner({ chapter: targetChapterIdx + 1 });
+      if (savedScrollPct > 5) {
+        setTimeout(() => {
+          const totalHeight = document.documentElement.scrollHeight - window.innerHeight;
+          if (totalHeight > 0) {
+            window.scrollTo({ top: (savedScrollPct / 100) * totalHeight, behavior: 'auto' });
+          }
+        }, 180);
+      }
+    }
+    hasAttemptedResumeRef.current = story.id;
+  }, [story, initialChapterId, readingProgress]);
+
+  // Track and update reading progress (chapter + scrollPercent)
   useEffect(() => {
     if (story && story.chapters && story.chapters.length > 0) {
       const total = story.chapters.length;
-      const progressPercent = Math.min(100, Math.round(((currentChapterIndex + 1) / total) * 100));
-      updateReadingProgress(story.id, currentChapterIndex + 1, progressPercent);
+      const progressPercent = Math.min(
+        100,
+        Math.round(((currentChapterIndex + scrollProgress / 100) / total) * 100)
+      );
+      updateReadingProgress(story.id, currentChapterIndex + 1, progressPercent, {
+        scrollPercent: scrollProgress,
+        chapterIndex: currentChapterIndex,
+        completed: progressPercent >= 95,
+      });
     }
-  }, [currentChapterIndex, story?.id]);
+  }, [currentChapterIndex, story?.id, Math.round(scrollProgress / 5)]);
 
-  // Track window scroll progress
+  // Track window scroll progress & text selection for quote sharing
   useEffect(() => {
     const handleScroll = () => {
       const totalHeight = document.documentElement.scrollHeight - window.innerHeight;
@@ -275,9 +378,24 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
       }
     };
 
+    const handleSelection = () => {
+      const sel = window.getSelection()?.toString().trim() || '';
+      if (sel.length >= 16 && sel.length <= 360 && !quoteModalOpen) {
+        setSelectedQuote(sel);
+      } else if (sel.length === 0 && !quoteModalOpen) {
+        setSelectedQuote('');
+      }
+    };
+
     window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
+    document.addEventListener('mouseup', handleSelection);
+    document.addEventListener('touchend', handleSelection);
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+      document.removeEventListener('mouseup', handleSelection);
+      document.removeEventListener('touchend', handleSelection);
+    };
+  }, [quoteModalOpen]);
 
   // Auto-scroll loop
   useEffect(() => {
@@ -292,9 +410,36 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
     };
   }, [autoScrollActive, autoScrollSpeed]);
 
+  // Keyboard shortcuts (←/→ chapters, Space pause/resume auto-scroll, Esc close sheets/modals)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key === 'Escape') {
+        setMobileSheet(null);
+        setShowReportModal(false);
+        setShowPdfModal(false);
+        setQuoteModalOpen(false);
+        setSelectedQuote('');
+      } else if (e.key === ' ' && autoScrollActive) {
+        e.preventDefault();
+        setAutoScrollActive(false);
+      } else if (e.key === 'ArrowRight' && currentChapterIndex < (story?.chapters?.length || 1) - 1) {
+        setCurrentChapterIndex((i) => i + 1);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else if (e.key === 'ArrowLeft' && currentChapterIndex > 0) {
+        setCurrentChapterIndex((i) => i - 1);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [autoScrollActive, currentChapterIndex, story?.chapters?.length]);
+
   // Stop speech when unmounting or chapter changes
   useEffect(() => {
     return () => {
+      audioActiveRef.current = false;
       if ('speechSynthesis' in window) {
         window.speechSynthesis.cancel();
       }
@@ -306,7 +451,6 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
     const raw = story?.chapters || [];
     if (raw.length === 0) return [];
 
-    // Drop a pure cover/metadata Chapter 1 if body chapters follow
     const filtered =
       raw.length > 1
         ? raw.filter((ch, idx) => !isCoverOrMetadataPage(ch.content || '', idx))
@@ -323,29 +467,122 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
 
   const currentChapter: Chapter | undefined = chapters[currentChapterIndex] || chapters[0];
 
+  const chapterParagraphs = useMemo<string[]>(() => {
+    if (!currentChapter?.content) return [];
+    return currentChapter.content
+      .split('\n\n')
+      .map((b) => b.trim())
+      .filter((b) => b.length > 0);
+  }, [currentChapter?.content]);
+
+  const speakParagraphAt = (index: number, rateOverride?: number, voiceURIOverride?: string) => {
+    if (!('speechSynthesis' in window)) {
+      addToast('Text-to-speech is not supported on this browser.', 'warning');
+      return;
+    }
+    const text = chapterParagraphs[index];
+    if (!text) {
+      audioActiveRef.current = false;
+      setIsSpeaking(false);
+      return;
+    }
+    window.speechSynthesis.cancel();
+    setAudioParagraphIndex(index);
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.rate = rateOverride ?? audioRate;
+    const targetURI = voiceURIOverride ?? selectedVoiceURI;
+    if (targetURI) {
+      const voice = window.speechSynthesis.getVoices().find((v) => v.voiceURI === targetURI);
+      if (voice) utterance.voice = voice;
+    }
+    utterance.onend = () => {
+      if (!audioActiveRef.current) return;
+      if (index + 1 < chapterParagraphs.length) {
+        speakParagraphAt(index + 1, rateOverride, voiceURIOverride);
+      } else {
+        audioActiveRef.current = false;
+        setIsSpeaking(false);
+      }
+    };
+    utterance.onerror = () => {
+      audioActiveRef.current = false;
+      setIsSpeaking(false);
+    };
+    audioActiveRef.current = true;
+    setIsSpeaking(true);
+    setAudioPlayerOpen(true);
+    window.speechSynthesis.speak(utterance);
+
+    const el = document.getElementById(`reader-para-${index}`);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  };
+
   const toggleSpeech = () => {
     if (!('speechSynthesis' in window)) {
       addToast('Text-to-speech is not supported on this browser.', 'warning');
       return;
     }
-
     if (isSpeaking) {
+      audioActiveRef.current = false;
       window.speechSynthesis.cancel();
       setIsSpeaking(false);
     } else {
-      if (!currentChapter || !currentChapter.content || currentChapter.content.length < 5) {
+      if (chapterParagraphs.length === 0) {
         addToast('No selectable text available to read.', 'warning');
         return;
       }
-      const utterance = new SpeechSynthesisUtterance(currentChapter.content);
-      utterance.rate = 0.95;
-      utterance.pitch = 1.0;
-      utterance.onend = () => setIsSpeaking(false);
-      utterance.onerror = () => setIsSpeaking(false);
-      window.speechSynthesis.speak(utterance);
-      setIsSpeaking(true);
+      speakParagraphAt(audioParagraphIndex < chapterParagraphs.length ? audioParagraphIndex : 0);
     }
   };
+
+  const stopSpeech = () => {
+    audioActiveRef.current = false;
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    setIsSpeaking(false);
+    setAudioParagraphIndex(0);
+  };
+
+  const handleToggleOffline = () => {
+    if (!story) return;
+    if (savedOffline) {
+      removeStoryOffline(story.id);
+      setSavedOffline(false);
+      addToast('Removed from offline reading.', 'info');
+    } else {
+      const ok = saveStoryOffline(story);
+      if (ok) {
+        setSavedOffline(true);
+        addToast('Saved for offline reading.', 'success');
+      } else {
+        addToast('Device storage is full. Could not save offline.', 'warning');
+      }
+    }
+  };
+
+  const readingFontClass =
+    fontFamily === 'sans'
+      ? 'font-sans-ui'
+      : fontFamily === 'soft'
+      ? 'font-[Lora,Georgia,serif]'
+      : 'font-reading';
+
+  const readingWidthClass =
+    readingWidth === 'narrow'
+      ? 'max-w-[55ch]'
+      : readingWidth === 'wide'
+      ? 'max-w-[76ch]'
+      : 'max-w-[65ch]';
+
+  const remainingReadLabel = useMemo(() => {
+    if (!story) return '';
+    const pct = readingProgress[story.id]?.progressPercentage ?? readingProgress[story.id]?.progressPercent ?? 0;
+    const mins = getStoryRemainingMinutes(story, pct);
+    return mins > 0 ? `${formatReadTime(mins)} left` : 'Finished';
+  }, [story, readingProgress]);
 
   const handleCopyLink = () => {
     navigator.clipboard.writeText(window.location.href);
@@ -386,9 +623,10 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
     setIsSubmittingReflection(true);
     try {
       const activeStoryId = story?.id || storyId;
-      const result = await addReflection(activeStoryId, text, guestNameInput);
+      const result = await addReflection(activeStoryId, text, guestNameInput, { isSpoiler: isSpoilerDraft });
       if (result) {
         setCommentInput('');
+        setIsSpoilerDraft(false);
       }
     } catch (err) {
       console.error('Error posting reflection:', err);
@@ -920,24 +1158,56 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
                     </div>
                   )}
 
+                  {/* Resume Pill */}
+                  {resumedBanner && (
+                    <div className="mt-5 inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-amber-500/12 border border-amber-500/30 text-xs text-amber-300">
+                      <span>Resumed from Chapter {resumedBanner.chapter}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          resetReadingProgress(story.id);
+                          setCurrentChapterIndex(0);
+                          setResumedBanner(null);
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className="inline-flex items-center gap-1 underline underline-offset-2 font-semibold hover:text-amber-200 cursor-pointer"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        Start over
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setResumedBanner(null)}
+                        aria-label="Dismiss resume notice"
+                        className="opacity-70 hover:opacity-100 cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  )}
+
                   {/* Story Body Content — Natural left-aligned measure, tied line-height & paragraph gap */}
                   <div
                     style={{
                       fontSize: `${fontSize}px`,
                       lineHeight,
                       rowGap: activeSpacing.paragraphGap,
+                      filter:
+                        (theme === 'dark' || theme === 'midnight') && dimmerLevel < 100
+                          ? `brightness(${dimmerLevel / 100})`
+                          : undefined,
                     }}
-                    className="pt-7 sm:pt-8 flex flex-col font-reading text-left hyphens-none text-pretty max-w-[65ch] mx-auto break-words"
+                    className={`pt-7 sm:pt-8 flex flex-col ${readingFontClass} text-left hyphens-none text-pretty ${readingWidthClass} mx-auto break-words transition-[filter] duration-200`}
                   >
                     {currentChapter.content ? (
-                      currentChapter.content.split('\n\n').map((block, pIndex) => {
-                        const trimmed = block.trim();
-                        if (!trimmed) return null;
+                      chapterParagraphs.map((trimmed, pIndex) => {
+                        const isAudioActive = audioPlayerOpen && isSpeaking && audioParagraphIndex === pIndex;
 
                         if (isSceneBreak(trimmed)) {
                           return (
                             <div
                               key={pIndex}
+                              id={`reader-para-${pIndex}`}
                               role="separator"
                               className={`py-2 text-center tracking-[0.45em] text-sm select-none ${
                                 theme === 'sepia' ? 'text-[#8a4f0a]/80' : 'text-amber-500/75'
@@ -952,6 +1222,7 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
                           return (
                             <h3
                               key={pIndex}
+                              id={`reader-para-${pIndex}`}
                               className={`font-serif-heading font-bold tracking-tight text-[1.28em] leading-snug text-left indent-0 ${
                                 pIndex === 0 ? 'mt-0' : 'mt-[1.15em]'
                               } mb-[0.1em] ${
@@ -968,7 +1239,13 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
                         }
 
                         return (
-                          <p key={pIndex} className="indent-0 m-0">
+                          <p
+                            key={pIndex}
+                            id={`reader-para-${pIndex}`}
+                            className={`indent-0 m-0 rounded-lg transition-colors duration-200 ${
+                              isAudioActive ? 'bg-amber-500/15 -mx-2 px-2 py-0.5' : ''
+                            }`}
+                          >
                             {trimmed}
                           </p>
                         );
@@ -1057,7 +1334,7 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
 
             {/* Reader Reflections & Notes */}
             <div id="comments-section" className={`p-4 sm:p-7 rounded-2xl border shadow-xl scroll-mt-20 ${getContainerBg()}`}>
-              <div className={`flex items-center justify-between gap-3 mb-4 pb-3 border-b ${getDividerBorderClass()}`}>
+              <div className={`flex flex-wrap items-center justify-between gap-3 mb-4 pb-3 border-b ${getDividerBorderClass()}`}>
                 <div className="flex items-center gap-2.5">
                   <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/25 flex items-center justify-center shrink-0">
                     <MessageSquare className="w-4 h-4 text-amber-500" />
@@ -1072,6 +1349,24 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
                     <p className={`text-xs ${getMutedTextClass()}`}>Share your thoughts and impressions with the author</p>
                   </div>
                 </div>
+                {storyReflections.length > 1 && (
+                  <div className="flex items-center gap-1 p-1 rounded-xl border border-slate-800/60 bg-black/15">
+                    {(['newest', 'top'] as const).map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        onClick={() => setReflectionSort(s)}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-medium capitalize transition-colors cursor-pointer ${
+                          reflectionSort === s
+                            ? 'bg-amber-500 text-slate-950 font-semibold'
+                            : getMutedTextClass()
+                        }`}
+                      >
+                        {s}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {/* Reflection Composer */}
@@ -1157,6 +1452,16 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
                       World-building
                     </button>
                   </div>
+
+                  <label className={`inline-flex items-center gap-2 text-xs cursor-pointer select-none ${getMutedTextClass()}`}>
+                    <input
+                      type="checkbox"
+                      checked={isSpoilerDraft}
+                      onChange={(e) => setIsSpoilerDraft(e.target.checked)}
+                      className="rounded border-slate-600 accent-amber-500"
+                    />
+                    <span>Contains spoiler</span>
+                  </label>
 
                   <button
                     type="submit"
@@ -1266,9 +1571,33 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
                           )}
                         </div>
 
-                        <p className="leading-relaxed whitespace-pre-line pl-0 sm:pl-10 pr-1 text-sm">
-                          {r.content}
-                        </p>
+                        {r.isSpoiler && !revealedSpoilers[r.id] ? (
+                          <div className="pl-0 sm:pl-10 pr-1 py-2">
+                            <button
+                              type="button"
+                              onClick={() => setRevealedSpoilers((prev) => ({ ...prev, [r.id]: true }))}
+                              className="min-h-[34px] px-3 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-semibold cursor-pointer"
+                            >
+                              Contains spoiler · Reveal reflection
+                            </button>
+                          </div>
+                        ) : (
+                          <p className="leading-relaxed whitespace-pre-line pl-0 sm:pl-10 pr-1 text-sm">
+                            {r.content}
+                          </p>
+                        )}
+
+                        {r.authorReply && (
+                          <div className="mt-3 ml-0 sm:ml-10 pl-3.5 border-l-2 border-amber-500/50 space-y-0.5 text-xs">
+                            <p className="font-semibold text-amber-400 inline-flex items-center gap-1.5">
+                              <span>{r.authorReply.authorName}</span>
+                              <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-[10px] tracking-wide font-bold">
+                                AUTHOR
+                              </span>
+                            </p>
+                            <p className="leading-relaxed opacity-90">{r.authorReply.content}</p>
+                          </div>
+                        )}
 
                         <div className={`flex items-center justify-between pt-2.5 mt-3 border-t pl-0 sm:pl-10 ${getDividerBorderClass()}`}>
                           <button
@@ -1384,13 +1713,83 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
                 </div>
               </div>
 
+              {/* Font Family Switcher */}
+              <div className="space-y-2 mb-5">
+                <label className={`text-xs font-semibold ${getMutedTextClass()}`}>Font Style</label>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {[
+                    { id: 'serif', label: 'Serif' },
+                    { id: 'soft', label: 'Soft' },
+                    { id: 'sans', label: 'Sans' },
+                  ].map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setFontFamily(opt.id as 'serif' | 'sans' | 'soft')}
+                      className={`min-h-[38px] rounded-xl text-xs font-medium border transition-all cursor-pointer ${
+                        fontFamily === opt.id
+                          ? 'bg-amber-500 text-slate-950 border-amber-500 font-bold'
+                          : getSubtleButtonClass()
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Reading Width Switcher */}
+              <div className="space-y-2 mb-5">
+                <label className={`text-xs font-semibold ${getMutedTextClass()}`}>Reading Width</label>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {[
+                    { id: 'narrow', label: 'Narrow' },
+                    { id: 'medium', label: 'Medium' },
+                    { id: 'wide', label: 'Wide' },
+                  ].map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setReadingWidth(opt.id as 'narrow' | 'medium' | 'wide')}
+                      className={`min-h-[38px] rounded-xl text-xs font-medium border transition-all cursor-pointer ${
+                        readingWidth === opt.id
+                          ? 'bg-amber-500 text-slate-950 border-amber-500 font-bold'
+                          : getSubtleButtonClass()
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Late-Night Dimmer (Dark / OLED only) */}
+              {(theme === 'dark' || theme === 'midnight') && (
+                <div className="space-y-2 mb-5">
+                  <div className={`flex justify-between items-center text-xs font-semibold ${getMutedTextClass()}`}>
+                    <span>Night Dimmer</span>
+                    <span className="tabular-nums text-amber-400">{dimmerLevel}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={65}
+                    max={100}
+                    step={5}
+                    value={dimmerLevel}
+                    onChange={(e) => setDimmerLevel(Number(e.target.value))}
+                    aria-label="Late-night screen dimmer"
+                    className="w-full accent-amber-500 cursor-pointer"
+                  />
+                </div>
+              )}
+
               {/* Auto-Scroll Toggle */}
               <div className="space-y-2 mb-5">
                 <div className={`flex justify-between items-center text-xs font-semibold ${getMutedTextClass()}`}>
                   <span>Auto-Scroll</span>
                   <button
                     onClick={() => setAutoScrollActive(!autoScrollActive)}
-                    className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                    className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                       autoScrollActive
                         ? 'bg-emerald-500 text-slate-950'
                         : getSubtleButtonClass()
@@ -1401,28 +1800,48 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
                 </div>
                 {autoScrollActive && (
                   <div className="flex gap-1.5 pt-1">
-                    {[1, 2, 3].map((speed) => (
+                    {[
+                      { speed: 1, label: 'Slow' },
+                      { speed: 2, label: 'Med' },
+                      { speed: 3, label: 'Fast' },
+                    ].map((opt) => (
                       <button
-                        key={speed}
-                        onClick={() => setAutoScrollSpeed(speed)}
-                        className={`flex-1 py-1.5 rounded-lg text-xs font-mono border ${
-                          autoScrollSpeed === speed
+                        key={opt.speed}
+                        onClick={() => setAutoScrollSpeed(opt.speed)}
+                        className={`flex-1 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${
+                          autoScrollSpeed === opt.speed
                             ? 'bg-amber-500 text-slate-950 font-bold border-amber-400'
                             : getSubtleButtonClass()
                         }`}
                       >
-                        {speed}x
+                        {opt.label}
                       </button>
                     ))}
                   </div>
                 )}
               </div>
 
-              {/* Audio Narration */}
-              <div className={`pt-3 border-t ${getDividerBorderClass()}`}>
+              {/* Offline Save & Audio Narration */}
+              <div className={`pt-3 border-t space-y-2.5 ${getDividerBorderClass()}`}>
+                <div className={`flex items-center justify-between text-xs ${getMutedTextClass()}`}>
+                  <span>Estimated remaining</span>
+                  <span className="font-semibold text-amber-400 tabular-nums">{remainingReadLabel}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleToggleOffline}
+                  className={`w-full min-h-[42px] flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-semibold transition-all border cursor-pointer ${
+                    savedOffline
+                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+                      : getSubtleButtonClass()
+                  }`}
+                >
+                  {savedOffline ? <Check className="w-4 h-4" /> : <WifiOff className="w-4 h-4" />}
+                  <span>{savedOffline ? 'Saved for Offline' : 'Save for Offline'}</span>
+                </button>
                 <button
                   onClick={toggleSpeech}
-                  className={`w-full min-h-[44px] flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold transition-all border ${
+                  className={`w-full min-h-[44px] flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold transition-all border cursor-pointer ${
                     isSpeaking
                       ? 'bg-rose-500 text-white border-rose-500 shadow-md shadow-rose-500/20'
                       : getSubtleButtonClass()
@@ -1760,6 +2179,69 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
           />
         </Suspense>
       )}
+
+      {/* Floating Quote Selection Pill */}
+      {selectedQuote && !quoteModalOpen && (
+        <div className="fixed bottom-24 lg:bottom-8 left-1/2 -translate-x-1/2 z-50 flex items-center gap-1.5 px-2.5 py-2 rounded-full bg-[#0b111e]/95 border border-amber-500/40 shadow-2xl backdrop-blur-xl">
+          <button
+            type="button"
+            onClick={() => {
+              navigator.clipboard.writeText(`"${selectedQuote}" — ${story.title}`);
+              addToast('Quote copied.', 'success');
+              setSelectedQuote('');
+            }}
+            className="min-h-[34px] px-3 rounded-full text-xs font-medium text-slate-200 hover:bg-slate-800 cursor-pointer"
+          >
+            Copy Quote
+          </button>
+          <button
+            type="button"
+            onClick={() => setQuoteModalOpen(true)}
+            className="min-h-[34px] px-3.5 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold cursor-pointer"
+          >
+            Share Card
+          </button>
+        </div>
+      )}
+
+      {/* Docked Read Aloud Mini-Player */}
+      <AudioMiniPlayer
+        isOpen={audioPlayerOpen}
+        isPlaying={isSpeaking}
+        currentIndex={audioParagraphIndex}
+        totalParagraphs={chapterParagraphs.length}
+        rate={audioRate}
+        selectedVoiceURI={selectedVoiceURI}
+        onTogglePlay={toggleSpeech}
+        onStop={stopSpeech}
+        onPrev={() => speakParagraphAt(Math.max(0, audioParagraphIndex - 1))}
+        onNext={() => speakParagraphAt(Math.min(chapterParagraphs.length - 1, audioParagraphIndex + 1))}
+        onRateChange={(newRate) => {
+          setAudioRate(newRate);
+          if (isSpeaking) speakParagraphAt(audioParagraphIndex, newRate);
+        }}
+        onVoiceChange={(uri) => {
+          setSelectedVoiceURI(uri);
+          if (isSpeaking) speakParagraphAt(audioParagraphIndex, audioRate, uri);
+        }}
+        onClose={() => {
+          stopSpeech();
+          setAudioPlayerOpen(false);
+        }}
+      />
+
+      {/* Branded Quote Share Card Modal */}
+      <QuoteShareModal
+        isOpen={quoteModalOpen}
+        quote={selectedQuote}
+        storyTitle={story.title}
+        author={story.author}
+        storyUrl={`${window.location.origin}/#read:${story.id}`}
+        onClose={() => {
+          setQuoteModalOpen(false);
+          setSelectedQuote('');
+        }}
+      />
     </div>
   );
 };

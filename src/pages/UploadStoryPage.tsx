@@ -1447,13 +1447,20 @@ export const UploadStoryPage: React.FC<UploadStoryPageProps> = ({ navigate }) =>
               </li>
               <li className="flex items-start gap-2">
                 <span className="text-emerald-400 font-bold">✓</span>
-                <span>High-resolution readable PDF formatting up to 50MB.</span>
+                <span>High-resolution readable PDF formatting up to 15 MB.</span>
               </li>
               <li className="flex items-start gap-2">
                 <span className="text-rose-400 font-bold">✗</span>
                 <span>No plagiarism, scraped content, or hateful speech.</span>
               </li>
             </ul>
+            <button
+              type="button"
+              onClick={() => navigate('guidelines')}
+              className="mt-4 w-full min-h-[38px] rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/25 text-amber-300 text-xs font-semibold transition-colors cursor-pointer"
+            >
+              Read Full Publishing Guidelines →
+            </button>
           </div>
 
           {/* Feather Quill Artwork Card */}

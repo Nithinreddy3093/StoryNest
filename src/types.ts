@@ -68,6 +68,8 @@ export interface Series {
   status: SeriesStatus;
   visibility?: 'public' | 'private' | 'unlisted';
   storyCount?: number;
+  releaseNote?: string;
+  followers?: string[];
   createdAt: string;
   updatedAt: string;
 }
@@ -86,9 +88,13 @@ export interface ReadingProgressItem {
   chapterId?: string;
   chapterNumber?: number;
   currentChapter?: number;
+  chapterIndex?: number;
+  scrollPercent?: number;
   progressPercentage?: number;
   progressPercent?: number;
+  completed?: boolean;
   lastReadAt?: string;
+  updatedAt?: string;
 }
 
 export interface User {
@@ -103,14 +109,21 @@ export interface User {
   role: 'admin' | 'author' | 'reader';
   bio?: string;
   penName?: string;
+  location?: string;
+  languages?: string[];
   joinedDate: string;
   accountPrivacy?: 'public' | 'private';
   isPrivate?: boolean;
   followers?: string[];
   following?: string[];
   followRequests?: string[];
+  followedSeriesIds?: string[];
   website?: string;
   instagramHandle?: string;
+  twitterHandle?: string;
+  youtubeUrl?: string;
+  supportLink?: string;
+  pinnedStoryId?: string;
   bookmarks: string[];
   bookmarkedStoryIds: string[];
   likedStoryIds: string[];
@@ -137,7 +150,23 @@ export interface FollowRelation {
   updatedAt: string;
 }
 
-export type NotificationType = 'follow_request' | 'follow_accepted' | 'new_follower' | 'story_like' | 'story_reflection';
+export type NotificationType =
+  | 'follow_request'
+  | 'follow_accepted'
+  | 'new_follower'
+  | 'story_like'
+  | 'story_reflection'
+  | 'new_episode'
+  | 'story_status'
+  | 'reflection_reply';
+
+export interface StoryReflectionReply {
+  content: string;
+  authorName: string;
+  authorAvatar?: string;
+  authorId?: string;
+  createdAt: string;
+}
 
 export interface StoryReflection {
   id: string;
@@ -151,6 +180,11 @@ export interface StoryReflection {
   createdAt: string;
   likes?: number;
   likedBy?: string[];
+  isSpoiler?: boolean;
+  isPinned?: boolean;
+  hidden?: boolean;
+  replyToId?: string;
+  authorReply?: StoryReflectionReply;
 }
 
 export interface AppNotification {

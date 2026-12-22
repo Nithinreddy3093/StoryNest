@@ -92,6 +92,12 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ navigate, subroute }) 
   const [avatar, setAvatar] = useState('');
   const [website, setWebsite] = useState('');
   const [instagramHandle, setInstagramHandle] = useState('');
+  const [location, setLocation] = useState('');
+  const [languagesInput, setLanguagesInput] = useState('');
+  const [twitterHandle, setTwitterHandle] = useState('');
+  const [youtubeUrl, setYoutubeUrl] = useState('');
+  const [supportLink, setSupportLink] = useState('');
+  const [pinnedStoryId, setPinnedStoryId] = useState('');
   const [accountPrivacy, setAccountPrivacy] = useState<'public' | 'private'>('public');
   const [readingTheme, setReadingTheme] = useState<ReaderTheme>('dark');
   const [fontSize, setFontSize] = useState<number>(16);
@@ -194,6 +200,12 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ navigate, subroute }) 
       setAvatar(currentUser.avatar || '');
       setWebsite(currentUser.website || '');
       setInstagramHandle(currentUser.instagramHandle || '');
+      setLocation(currentUser.location || '');
+      setLanguagesInput(Array.isArray(currentUser.languages) ? currentUser.languages.join(', ') : '');
+      setTwitterHandle(currentUser.twitterHandle || '');
+      setYoutubeUrl(currentUser.youtubeUrl || '');
+      setSupportLink(currentUser.supportLink || '');
+      setPinnedStoryId(currentUser.pinnedStoryId || '');
       setAccountPrivacy(
         currentUser.accountPrivacy || (currentUser.isPrivate ? 'private' : 'public')
       );
@@ -251,6 +263,15 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ navigate, subroute }) 
       avatar: avatar.trim(),
       website: website.trim(),
       instagramHandle: instagramHandle.trim().replace(/^@/, ''),
+      location: location.trim(),
+      languages: languagesInput
+        .split(',')
+        .map((l) => l.trim())
+        .filter(Boolean),
+      twitterHandle: twitterHandle.trim().replace(/^@/, ''),
+      youtubeUrl: youtubeUrl.trim(),
+      supportLink: supportLink.trim(),
+      pinnedStoryId: pinnedStoryId.trim(),
       accountPrivacy,
       isPrivate: accountPrivacy === 'private',
       readingTheme,
@@ -483,6 +504,44 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ navigate, subroute }) 
                     <Instagram className="w-3.5 h-3.5 shrink-0 text-pink-400" />
                     <span className="truncate">@{profileUser.instagramHandle}</span>
                   </a>
+                )}
+                {profileUser.twitterHandle && (
+                  <a
+                    href={`https://x.com/${profileUser.twitterHandle}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-slate-400 hover:text-amber-300 transition-colors text-[11px] sm:text-xs"
+                  >
+                    X: @{profileUser.twitterHandle}
+                  </a>
+                )}
+                {profileUser.youtubeUrl && (
+                  <a
+                    href={profileUser.youtubeUrl.startsWith('http') ? profileUser.youtubeUrl : `https://${profileUser.youtubeUrl}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-slate-400 hover:text-rose-300 transition-colors text-[11px] sm:text-xs"
+                  >
+                    YouTube
+                  </a>
+                )}
+                {profileUser.supportLink && (
+                  <a
+                    href={profileUser.supportLink.startsWith('http') ? profileUser.supportLink : `https://${profileUser.supportLink}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 hover:bg-amber-500/25 transition-colors text-[11px] font-medium"
+                  >
+                    Support Author
+                  </a>
+                )}
+                {profileUser.location && (
+                  <span className="text-slate-500 text-[11px] sm:text-xs">{profileUser.location}</span>
+                )}
+                {profileUser.languages && profileUser.languages.length > 0 && (
+                  <span className="text-slate-500 text-[11px] sm:text-xs">
+                    Writes in {profileUser.languages.join(', ')}
+                  </span>
                 )}
               </div>
             </div>
@@ -1237,6 +1296,87 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ navigate, subroute }) 
                         className="w-full bg-[#070b14] border border-slate-700 rounded-xl pl-8 sm:pl-7 pr-3.5 py-2.5 min-h-[44px] text-base sm:text-xs text-slate-100 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30"
                       />
                     </div>
+                  </div>
+                </div>
+
+                {/* Extra Author Profile Fields */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                      Location
+                    </label>
+                    <input
+                      type="text"
+                      value={location}
+                      onChange={(e) => setLocation(e.target.value)}
+                      placeholder="Hyderabad, India"
+                      className="w-full bg-[#070b14] border border-slate-700 rounded-xl px-3.5 py-2.5 min-h-[44px] text-base sm:text-xs text-slate-100 focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                      Languages (comma separated)
+                    </label>
+                    <input
+                      type="text"
+                      value={languagesInput}
+                      onChange={(e) => setLanguagesInput(e.target.value)}
+                      placeholder="English, Telugu, Hindi"
+                      className="w-full bg-[#070b14] border border-slate-700 rounded-xl px-3.5 py-2.5 min-h-[44px] text-base sm:text-xs text-slate-100 focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                      X / Twitter Handle
+                    </label>
+                    <input
+                      type="text"
+                      value={twitterHandle}
+                      onChange={(e) => setTwitterHandle(e.target.value.replace(/^@/, ''))}
+                      placeholder="username"
+                      className="w-full bg-[#070b14] border border-slate-700 rounded-xl px-3.5 py-2.5 min-h-[44px] text-base sm:text-xs text-slate-100 focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                      YouTube Channel URL
+                    </label>
+                    <input
+                      type="text"
+                      value={youtubeUrl}
+                      onChange={(e) => setYoutubeUrl(e.target.value)}
+                      placeholder="https://youtube.com/@channel"
+                      className="w-full bg-[#070b14] border border-slate-700 rounded-xl px-3.5 py-2.5 min-h-[44px] text-base sm:text-xs text-slate-100 focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                      Support / Tip Link (optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={supportLink}
+                      onChange={(e) => setSupportLink(e.target.value)}
+                      placeholder="https://buymeacoffee.com/you"
+                      className="w-full bg-[#070b14] border border-slate-700 rounded-xl px-3.5 py-2.5 min-h-[44px] text-base sm:text-xs text-slate-100 focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                      Pinned / Featured Story
+                    </label>
+                    <select
+                      value={pinnedStoryId}
+                      onChange={(e) => setPinnedStoryId(e.target.value)}
+                      className="w-full bg-[#070b14] border border-slate-700 rounded-xl px-3 py-2.5 min-h-[44px] text-base sm:text-xs text-slate-200 focus:outline-none focus:border-amber-500"
+                    >
+                      <option value="">None</option>
+                      {publishedUserStories.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.title}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 </div>
 

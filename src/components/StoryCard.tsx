@@ -1,8 +1,9 @@
 import React from 'react';
 import { Story } from '../types';
 import { useApp } from '../context/AppContext';
-import { Bookmark, Eye, Heart, FileText, Share2, Lock, Globe } from 'lucide-react';
+import { Bookmark, Eye, Heart, FileText, Share2, Lock, Clock } from 'lucide-react';
 import { motion } from 'motion/react';
+import { formatReadTime, getStoryReadMinutes, getStoryFormatLabel } from '../utils/readingStats';
 
 interface StoryCardProps {
   story: Story;
@@ -92,15 +93,14 @@ export const StoryCard: React.FC<StoryCardProps> = ({ story, onSelectStory }) =>
             </button>
           </div>
 
-          {/* Clean unboxed genre metadata */}
+          {/* Clean unboxed genre & read-time metadata */}
           <div className="flex items-center gap-1.5 text-xs text-slate-400 truncate pt-0.5">
             <span className="truncate">{story.genre}</span>
-            {story.secondaryGenre && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="truncate">{story.secondaryGenre}</span>
-              </>
-            )}
+            <span aria-hidden="true">·</span>
+            <span className="inline-flex items-center gap-1 shrink-0 tabular-nums">
+              <Clock className="w-3 h-3 text-slate-500" />
+              {formatReadTime(getStoryReadMinutes(story))}
+            </span>
           </div>
         </div>
 
@@ -130,9 +130,11 @@ export const StoryCard: React.FC<StoryCardProps> = ({ story, onSelectStory }) =>
           </div>
 
           <div className="flex items-center gap-1">
-            <div className="hidden sm:flex items-center gap-1 text-amber-300/90 mr-1" title="PDF format available">
+            <div className="hidden sm:flex items-center gap-1 text-amber-300/90 mr-1" title="Story format">
               <FileText className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-              <span className="font-semibold text-[10px] tracking-wide">PDF</span>
+              <span className="font-semibold text-[10px] tracking-wide whitespace-nowrap">
+                {getStoryFormatLabel(story)}
+              </span>
             </div>
             <button
               type="button"

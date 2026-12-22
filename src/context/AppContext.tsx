@@ -19,6 +19,8 @@ import {
   db,
   googleProvider,
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   fbSignOut,
   onAuthStateChanged,
   signInWithEmailAndPassword,
@@ -29,6 +31,7 @@ import {
   linkWithCredential,
   linkWithPopup,
   EmailAuthProvider,
+  GoogleAuthProvider,
   OperationType,
   handleFirestoreError,
   FirebaseUser,
@@ -73,6 +76,8 @@ interface AppContextType {
   setAuthErrorCode: (code: string | null) => void;
   authErrorMessage: string | null;
   setAuthErrorMessage: (msg: string | null) => void;
+  pendingGoogleLinkEmail: string | null;
+  clearPendingGoogleLink: () => void;
   login: (email: string, password?: string, role?: 'admin' | 'author' | 'reader') => Promise<AuthResult>;
   signInWithGoogle: () => Promise<AuthResult>;
   signup: (name: string, email: string, password?: string, role?: 'author' | 'reader', username?: string) => Promise<AuthResult>;
@@ -143,6 +148,8 @@ interface AppContextType {
   getSeriesById: (seriesId: string) => Series | undefined;
   getStoriesForSeries: (seriesId: string) => Story[];
   getSeriesForAuthor: (authorId: string) => Series[];
+  toggleFollowSeries: (seriesId: string) => Promise<boolean>;
+  isFollowingSeries: (seriesId: string) => boolean;
 
   // Interactions
   toggleBookmark: (storyId: string) => Promise<boolean>;
@@ -156,14 +163,28 @@ interface AppContextType {
   reflections: StoryReflection[];
   reflectionsLoading: boolean;
   subscribeToStoryReflections: (storyId: string | null) => void;
-  addReflection: (storyId: string, content: string, guestName?: string) => Promise<StoryReflection | null>;
+  addReflection: (
+    storyId: string,
+    content: string,
+    guestName?: string,
+    options?: { isSpoiler?: boolean }
+  ) => Promise<StoryReflection | null>;
   deleteReflection: (reflectionId: string) => Promise<boolean>;
   toggleLikeReflection: (reflectionId: string) => Promise<boolean>;
+  replyToReflection: (reflectionId: string, replyContent: string) => Promise<boolean>;
+  togglePinReflection: (reflectionId: string) => Promise<boolean>;
+  toggleHideReflection: (reflectionId: string) => Promise<boolean>;
   getStoryReflections: (storyId: string) => StoryReflection[];
 
   // Reading Progress
   readingProgress: Record<string, ReadingProgressItem>;
-  updateReadingProgress: (storyId: string, currentChapterOrId: number | string, progressPercentage?: number) => Promise<void>;
+  updateReadingProgress: (
+    storyId: string,
+    currentChapterOrId: number | string,
+    progressPercentage?: number,
+    options?: { scrollPercent?: number; completed?: boolean; chapterIndex?: number }
+  ) => Promise<void>;
+  resetReadingProgress: (storyId: string) => Promise<void>;
   getStoryProgress: (storyId: string) => number;
 
   // Reports and Moderation
@@ -187,7 +208,39 @@ const AppContext = createContext<AppContextType | undefined>(undefined);
 
 const STORIES_CACHE_KEY = 'storynest_stories_fast_cache_v1';
 const SERIES_CACHE_KEY = 'storynest_series_fast_cache_v1';
+const GUEST_PROGRESS_KEY = 'storynest_guest_progress_v1';
+const GUEST_FOLLOWED_SERIES_KEY = 'storynest_followed_series_v1';
 const USER_CACHE_TTL_MS = 5 * 60 * 1000;
+
+function readGuestProgress(): Record<string, ReadingProgressItem> {
+  try {
+    const raw = localStorage.getItem(GUEST_PROGRESS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeGuestProgress(map: Record<string, ReadingProgressItem>) {
+  try {
+    localStorage.setItem(GUEST_PROGRESS_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage quota or private mode errors
+  }
+}
+
+function readGuestFollowedSeries(): string[] {
+  try {
+    const raw = localStorage.getItem(GUEST_FOLLOWED_SERIES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
 
 function readCachedArray<T>(key: string): T[] {
   try {
@@ -261,20 +314,45 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [authModalMode, setAuthModalMode] = useState<'login' | 'signup' | 'forgot'>('login');
   const [authErrorCode, setAuthErrorCode] = useState<string | null>(null);
   const [authErrorMessage, setAuthErrorMessage] = useState<string | null>(null);
+  const [pendingGoogleLinkEmail, setPendingGoogleLinkEmail] = useState<string | null>(null);
+  const pendingGoogleCredRef = useRef<ReturnType<typeof GoogleAuthProvider.credentialFromError> | null>(null);
+  const [guestProgress, setGuestProgress] = useState<Record<string, ReadingProgressItem>>(() => readGuestProgress());
+  const [cloudProgress, setCloudProgress] = useState<Record<string, ReadingProgressItem>>({});
+  const [guestFollowedSeries, setGuestFollowedSeries] = useState<string[]>(() => readGuestFollowedSeries());
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const lastToastRef = useRef<{ msg: string; ts: number }>({ msg: '', ts: 0 });
+  const lastProgressWriteRef = useRef<Record<string, number>>({});
+
+  const clearPendingGoogleLink = useCallback(() => {
+    setPendingGoogleLinkEmail(null);
+    pendingGoogleCredRef.current = null;
+  }, []);
 
   const subscribeToStoryReflections = useCallback((storyId: string | null) => {
     setActiveReflectionStoryId(storyId);
   }, []);
 
-  // Toast Helper
+  // Toast Helper (deduplicates identical active messages)
   const removeToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
   const addToast = useCallback((message: string, type: ToastMessage['type'] = 'info') => {
-    const id = Date.now().toString() + Math.random().toString(36).substring(2, 6);
-    setToasts((prev) => [...prev, { id, message, type }]);
+    const clean = message.trim();
+    if (!clean) return;
+    const now = Date.now();
+    if (lastToastRef.current.msg === clean && now - lastToastRef.current.ts < 3000) {
+      return;
+    }
+    lastToastRef.current = { msg: clean, ts: now };
+
+    const id = now.toString() + Math.random().toString(36).substring(2, 6);
+    setToasts((prev) => {
+      if (prev.some((t) => t.message === clean)) {
+        return prev;
+      }
+      return [...prev.slice(-2), { id, message: clean, type }];
+    });
     setTimeout(() => {
       removeToast(id);
     }, 4000);
@@ -306,8 +384,35 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return `${base.slice(0, 16)}_${Math.floor(1000 + Math.random() * 9000)}`;
   };
 
-  // 1. Firebase Auth listener - Single source of truth
+  // 1. Firebase Auth listener + Redirect Result handling
   useEffect(() => {
+    getRedirectResult(auth)
+      .then((result) => {
+        if (result?.user) {
+          addToast(`Welcome back, ${result.user.displayName || 'Reader'}.`, 'success');
+          setShowAuthModal(false);
+        }
+      })
+      .catch((error: any) => {
+        const code = error?.code || '';
+        if (code === 'auth/account-exists-with-different-credential') {
+          const cred = GoogleAuthProvider.credentialFromError(error);
+          const email = error?.customData?.email || null;
+          if (cred) {
+            pendingGoogleCredRef.current = cred;
+            setPendingGoogleLinkEmail(email);
+          }
+          setAuthErrorCode(code);
+          setAuthErrorMessage(
+            'An account with this email already uses a password. Sign in with your password once and we will link Google automatically.'
+          );
+          setAuthModalMode('login');
+          setShowAuthModal(true);
+        } else if (code && code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
+          console.warn('Google redirect sign-in notice:', code);
+        }
+      });
+
     const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
       setFirebaseUser(fbUser);
       setAuthReady(true);
@@ -348,6 +453,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               followers: Array.isArray(data.followers) ? data.followers : [],
               following: Array.isArray(data.following) ? data.following : [],
               followRequests: Array.isArray(data.followRequests) ? data.followRequests : [],
+              followedSeriesIds: Array.isArray(data.followedSeriesIds) ? data.followedSeriesIds : [],
               bookmarks: Array.isArray(data.bookmarks) ? data.bookmarks : (Array.isArray(data.bookmarkedStoryIds) ? data.bookmarkedStoryIds : []),
               bookmarkedStoryIds: Array.isArray(data.bookmarkedStoryIds) ? data.bookmarkedStoryIds : (Array.isArray(data.bookmarks) ? data.bookmarks : []),
               likedStoryIds: Array.isArray(data.likedStoryIds) ? data.likedStoryIds : [],
@@ -377,6 +483,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               followers: [],
               following: [],
               followRequests: [],
+              followedSeriesIds: [],
               bookmarks: [],
               bookmarkedStoryIds: [],
               likedStoryIds: [],
@@ -394,17 +501,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             }
             setCurrentUser(newUser);
           }
+
+          // Load synced reading progress subcollection
+          try {
+            const progressSnap = await getDocs(collection(db, 'users', fbUser.uid, 'readingProgress'));
+            const loaded: Record<string, ReadingProgressItem> = {};
+            progressSnap.forEach((pDoc) => {
+              loaded[pDoc.id] = pDoc.data() as ReadingProgressItem;
+            });
+            setCloudProgress(loaded);
+          } catch {
+            // Subcollection rules may not be deployed yet — fall back to readingHistory array seamlessly
+          }
         } catch {
           setCurrentUser(null);
         }
       } else {
-        // No authenticated user -> clear user state
         setCurrentUser(null);
+        setCloudProgress({});
       }
     });
 
     return () => unsubscribe();
-  }, []);
+  }, [addToast]);
 
   // 2. Real-time stories listener from Firestore (bounded for speed & quota efficiency)
   useEffect(() => {
@@ -614,7 +733,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     try {
       const result = await signInWithPopup(auth, googleProvider);
       const user = result.user;
-      addToast(`Welcome to StoryNest, ${user.displayName || 'Friend'}!`, 'success');
+      addToast(`Welcome to StoryNest, ${user.displayName || 'Friend'}.`, 'success');
       setShowAuthModal(false);
       return { success: true };
     } catch (error: any) {
@@ -622,39 +741,41 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setAuthErrorCode(errorCode);
 
       if (errorCode === 'auth/popup-closed-by-user' || errorCode === 'auth/cancelled-popup-request') {
-        console.info('Google Sign-in dialog closed by user.');
-        addToast('Sign-in cancelled.', 'info');
-        return { success: false, errorCode, errorMessage: 'Sign-in cancelled.' };
-      }
-
-      if (errorCode === 'auth/unauthorized-domain') {
-        const currentHostname = window.location.hostname;
-        const msg = `Domain "${currentHostname}" is not authorized in Firebase. Please add "${currentHostname}" to Firebase Console -> Authentication -> Settings -> Authorized domains.`;
-        console.warn(msg);
-        addToast(msg, 'error');
-        setAuthErrorMessage(msg);
-        return { success: false, errorCode, errorMessage: msg };
+        // Silent cancel — user closed dialog intentionally
+        return { success: false, errorCode };
       }
 
       if (errorCode === 'auth/popup-blocked') {
-        const msg = 'Sign-in popup was blocked by your browser. Please allow popups for this site.';
-        console.warn(msg);
-        addToast(msg, 'warning');
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return { success: true };
+        } catch (redirectErr: any) {
+          const msg = 'Your browser blocked Google Sign-In. Please allow popups for this site and try again.';
+          setAuthErrorMessage(msg);
+          return { success: false, errorCode: redirectErr?.code || errorCode, errorMessage: msg };
+        }
+      }
+
+      if (errorCode === 'auth/unauthorized-domain') {
+        const msg = 'Google Sign-In is temporarily unavailable on this domain. Please sign in with email and password, or contact support.';
         setAuthErrorMessage(msg);
         return { success: false, errorCode, errorMessage: msg };
       }
 
       if (errorCode === 'auth/account-exists-with-different-credential') {
-        const msg = 'An account already exists with this email using a different sign-in method. Please sign in with your password.';
-        console.warn(msg);
-        addToast(msg, 'warning');
+        const cred = GoogleAuthProvider.credentialFromError(error);
+        const email = error?.customData?.email || null;
+        if (cred) {
+          pendingGoogleCredRef.current = cred;
+          setPendingGoogleLinkEmail(email);
+        }
+        const msg =
+          'An account already exists with this email using a password. Sign in with your password below and we will connect Google automatically.';
         setAuthErrorMessage(msg);
         return { success: false, errorCode, errorMessage: msg };
       }
 
-      console.error('Google Sign-in failed:', error);
-      const msg = error?.message || 'Google Sign-in failed. Please try again.';
-      addToast(msg, 'error');
+      const msg = 'We could not complete Google Sign-In right now. Please try again.';
       setAuthErrorMessage(msg);
       return { success: false, errorCode, errorMessage: msg };
     }
@@ -670,18 +791,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail) {
       const msg = 'Please enter your email address.';
-      addToast(msg, 'warning');
+      setAuthErrorMessage(msg);
       return { success: false, errorCode: 'auth/missing-email', errorMessage: msg };
     }
     if (!password) {
       const msg = 'Please enter your password.';
-      addToast(msg, 'warning');
+      setAuthErrorMessage(msg);
       return { success: false, errorCode: 'auth/missing-password', errorMessage: msg };
     }
 
     try {
       const userCredential = await signInWithEmailAndPassword(auth, cleanEmail, password);
       const fbUser = userCredential.user;
+
+      // Auto-link pending Google credential if user hit account-exists-with-different-credential
+      if (pendingGoogleCredRef.current) {
+        try {
+          await linkWithCredential(fbUser, pendingGoogleCredRef.current);
+          addToast('Google account connected to your StoryNest profile.', 'success');
+        } catch (linkErr: any) {
+          if (linkErr?.code !== 'auth/provider-already-linked') {
+            console.warn('Pending Google link note:', linkErr?.code);
+          }
+        } finally {
+          clearPendingGoogleLink();
+        }
+      }
+
       const isAdmin = fbUser.email?.toLowerCase() === 'mudiyamnamitha7@gmail.com';
       const userDocRef = doc(db, 'users', fbUser.uid);
       const snap = await getDoc(userDocRef);
@@ -694,7 +830,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           role: isAdmin ? 'admin' : (data.role || 'reader'),
         };
         setCurrentUser(finalUser);
-        addToast(`Welcome back, ${finalUser.name || finalUser.displayName || 'Reader'}!`, 'success');
+        addToast(`Welcome back, ${finalUser.name || finalUser.displayName || 'Reader'}.`, 'success');
       } else {
         const generatedUser = await generateUniqueUsername(fbUser.email || fbUser.displayName || 'user', fbUser.uid);
         const initialDisplayName = fbUser.displayName || fbUser.email?.split('@')[0] || 'StoryNest User';
@@ -715,6 +851,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           followers: [],
           following: [],
           followRequests: [],
+          followedSeriesIds: [],
           bookmarks: [],
           bookmarkedStoryIds: [],
           likedStoryIds: [],
@@ -727,12 +864,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         };
         try {
           await setDoc(userDocRef, newUser);
-          setCurrentUser(newUser);
         } catch (setErr) {
           console.warn('User profile creation note:', setErr);
-          setCurrentUser(newUser);
         }
-        addToast(`Welcome back to StoryNest, ${newUser.name}!`, 'success');
+        setCurrentUser(newUser);
+        addToast(`Welcome to StoryNest, ${newUser.name}.`, 'success');
       }
 
       setShowAuthModal(false);
@@ -741,35 +877,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const errorCode = error?.code || '';
       setAuthErrorCode(errorCode);
 
-      let userFriendlyMsg = 'Failed to sign in. Please try again.';
+      let userFriendlyMsg = 'We could not sign you in right now. Please try again.';
       if (
         errorCode === 'auth/user-not-found' ||
         errorCode === 'auth/wrong-password' ||
         errorCode === 'auth/invalid-credential'
       ) {
-        userFriendlyMsg = 'Incorrect email or password. If you are new to StoryNest, please switch to Create Account, or continue with Google.';
-        console.warn('Sign-in attempt failed with invalid credentials for:', cleanEmail);
+        userFriendlyMsg =
+          "We couldn't sign you in with that email and password. If you previously signed up with Google, use Continue with Google above — or click Forgot password? to set or reset your StoryNest password.";
       } else if (errorCode === 'auth/invalid-email') {
         userFriendlyMsg = 'Please enter a valid email address.';
-        console.warn('Sign-in attempt failed with invalid email format:', cleanEmail);
       } else if (errorCode === 'auth/user-disabled') {
         userFriendlyMsg = 'This account has been disabled. Please contact support.';
-        console.warn('Sign-in attempt failed for disabled account:', cleanEmail);
       } else if (errorCode === 'auth/too-many-requests') {
-        userFriendlyMsg = 'Too many failed sign-in attempts. Please try again in a few minutes or reset your password.';
-        console.warn('Sign-in rate limited for:', cleanEmail);
+        userFriendlyMsg = 'Too many attempts. Please wait a few minutes or reset your password.';
       } else if (errorCode === 'auth/operation-not-allowed') {
-        userFriendlyMsg = 'Email/Password sign-in is not enabled in Firebase Console. Please continue with Google or enable it under Authentication > Sign-in method.';
-        console.warn('Email/Password provider disabled in Firebase Console');
+        userFriendlyMsg = 'Email sign-in is currently unavailable. Please continue with Google.';
       } else if (errorCode === 'auth/account-exists-with-different-credential') {
-        userFriendlyMsg = 'This email is already registered with another sign-in method. Please continue with Google.';
-        console.warn('Account exists with different credential for:', cleanEmail);
-      } else {
-        console.error('Email sign-in unexpected error:', error);
-        userFriendlyMsg = error?.message || 'Failed to sign in. Please try again.';
+        userFriendlyMsg = 'This email is already linked to Google. Please use Continue with Google above.';
+      } else if (errorCode === 'auth/network-request-failed') {
+        userFriendlyMsg = 'Connection lost. Check your internet and try again.';
       }
 
-      addToast(userFriendlyMsg, 'error');
       setAuthErrorMessage(userFriendlyMsg);
       return { success: false, errorCode, errorMessage: userFriendlyMsg };
     }
@@ -788,18 +917,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const cleanName = name.trim();
 
     if (!cleanName) {
-      const msg = 'Please enter your full name.';
-      addToast(msg, 'warning');
+      const msg = 'Please enter your name.';
+      setAuthErrorMessage(msg);
       return { success: false, errorCode: 'auth/missing-name', errorMessage: msg };
     }
     if (!cleanEmail) {
       const msg = 'Please enter your email address.';
-      addToast(msg, 'warning');
+      setAuthErrorMessage(msg);
       return { success: false, errorCode: 'auth/missing-email', errorMessage: msg };
     }
     if (!password || password.length < 6) {
-      const msg = 'Password must be at least 6 characters long.';
-      addToast(msg, 'warning');
+      const msg = 'Choose a password with at least 6 characters.';
+      setAuthErrorMessage(msg);
       return { success: false, errorCode: 'auth/weak-password', errorMessage: msg };
     }
 
@@ -809,8 +938,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const available = await isUsernameAvailable(cleanUsername);
     if (!available) {
-      const msg = `Username @${cleanUsername} is already taken. Please choose another username.`;
-      addToast(msg, 'error');
+      const msg = `Username @${cleanUsername} is already taken. Please try another.`;
+      setAuthErrorMessage(msg);
       return { success: false, errorCode: 'auth/username-taken', errorMessage: msg };
     }
 
@@ -844,6 +973,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         followers: [],
         following: [],
         followRequests: [],
+        followedSeriesIds: [],
         bookmarks: [],
         bookmarkedStoryIds: [],
         likedStoryIds: [],
@@ -873,34 +1003,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       setCurrentUser(newUser);
       setShowAuthModal(false);
-      addToast(`Account created! Welcome to StoryNest, @${newUser.username}.`, 'success');
+      addToast(`Welcome to StoryNest, @${newUser.username}.`, 'success');
       return { success: true };
     } catch (error: any) {
       const errorCode = error?.code || '';
       setAuthErrorCode(errorCode);
 
-      let userMsg = 'Could not create account. Please try again.';
+      let userMsg = 'Could not create your account right now. Please try again.';
       if (errorCode === 'auth/email-already-in-use') {
-        userMsg = 'An account already exists with this email. Please sign in instead or continue with Google.';
-        console.warn('Signup attempted with existing email:', cleanEmail);
+        userMsg = 'An account already exists with this email. Sign in instead, or continue with Google.';
       } else if (errorCode === 'auth/invalid-email') {
         userMsg = 'Please enter a valid email address.';
-        console.warn('Signup attempted with invalid email:', cleanEmail);
       } else if (errorCode === 'auth/weak-password') {
-        userMsg = 'Please choose a stronger password (minimum 6 characters).';
-        console.warn('Signup attempted with weak password');
+        userMsg = 'Please choose a stronger password (at least 6 characters).';
       } else if (errorCode === 'auth/operation-not-allowed') {
-        userMsg = 'Email/Password provider is not enabled in Firebase Console. Please continue with Google or enable Email/Password under Authentication > Sign-in method.';
-        console.warn('Email/Password provider is not enabled in Firebase Console');
+        userMsg = 'Email sign-up is currently unavailable. Please continue with Google.';
       } else if (errorCode === 'auth/account-exists-with-different-credential') {
-        userMsg = 'This email is already registered with another sign-in method. Please sign in with Google.';
-        console.warn('Account exists with different credential:', cleanEmail);
-      } else {
-        console.error('Signup error:', error);
-        userMsg = error?.message || 'Could not create account. Please try again.';
+        userMsg = 'This email is already linked to Google. Please continue with Google.';
+      } else if (errorCode === 'auth/network-request-failed') {
+        userMsg = 'Connection lost. Check your internet and try again.';
       }
 
-      addToast(userMsg, 'warning');
       setAuthErrorMessage(userMsg);
       return { success: false, errorCode, errorMessage: userMsg };
     }
@@ -911,41 +1034,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setAuthErrorMessage(null);
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail) {
-      const msg = 'Please enter your email address to reset password.';
-      addToast(msg, 'warning');
+      const msg = 'Please enter your email address.';
+      setAuthErrorMessage(msg);
       return { success: false, errorCode: 'auth/missing-email', errorMessage: msg };
     }
 
     try {
       await sendPasswordResetEmail(auth, cleanEmail);
-      const successMsg = `Password reset link sent to ${cleanEmail}. Check your inbox!`;
-      addToast(successMsg, 'success');
+      const successMsg = `Check your inbox at ${cleanEmail} for a password reset link.`;
       return { success: true, errorMessage: successMsg };
     } catch (error: any) {
       const errorCode = error?.code || '';
       setAuthErrorCode(errorCode);
 
-      let userMsg = 'Could not send password reset email.';
+      let userMsg = 'Could not send reset email right now.';
       if (errorCode === 'auth/user-not-found') {
-        userMsg = `If an account exists for ${cleanEmail}, a reset email has been sent.`;
-        console.info('Password reset requested for email:', cleanEmail);
-        addToast(userMsg, 'info');
+        userMsg = `If an account exists for ${cleanEmail}, we have sent a password reset link.`;
         return { success: true, errorCode, errorMessage: userMsg };
       } else if (errorCode === 'auth/invalid-email') {
-        userMsg = 'Please provide a valid email address.';
-        console.warn('Password reset attempted with invalid email:', cleanEmail);
+        userMsg = 'Please enter a valid email address.';
       } else if (errorCode === 'auth/too-many-requests') {
-        userMsg = 'Too many attempts. Please try again later.';
-        console.warn('Password reset rate limited for:', cleanEmail);
+        userMsg = 'Too many attempts. Please wait a minute before trying again.';
       } else if (errorCode === 'auth/operation-not-allowed') {
-        userMsg = 'Password reset is not enabled in Firebase.';
-        console.warn('Password reset provider not enabled in Firebase');
-      } else {
-        console.error('Password reset unexpected error:', error);
-        userMsg = error?.message || 'Could not send password reset email.';
+        userMsg = 'Password reset is currently unavailable.';
       }
 
-      addToast(userMsg, 'error');
       setAuthErrorMessage(userMsg);
       return { success: false, errorCode, errorMessage: userMsg };
     }
@@ -1750,7 +1863,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const addReflection = async (
     storyId: string,
     content: string,
-    guestName?: string
+    guestName?: string,
+    options?: { isSpoiler?: boolean }
   ): Promise<StoryReflection | null> => {
     const trimmed = content.trim();
     if (!trimmed) return null;
@@ -1776,6 +1890,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       createdAt: timestamp,
       likes: 0,
       likedBy: [],
+      isSpoiler: !!options?.isSpoiler,
+      isPinned: false,
+      hidden: false,
     };
 
     // Optimistic UI update
@@ -1909,81 +2026,260 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const replyToReflection = async (reflectionId: string, replyContent: string): Promise<boolean> => {
+    if (!currentUser || !replyContent.trim()) return false;
+    const target = reflections.find((r) => r.id === reflectionId);
+    const reply = {
+      content: replyContent.trim(),
+      authorName: currentUser.displayName || currentUser.name || 'Author',
+      authorAvatar: currentUser.avatar || currentUser.photoURL,
+      authorId: currentUser.id,
+      createdAt: new Date().toISOString(),
+    };
+    setReflections((prev) =>
+      prev.map((r) => (r.id === reflectionId ? { ...r, authorReply: reply } : r))
+    );
+    try {
+      await updateDoc(doc(db, 'reflections', reflectionId), { authorReply: reply });
+      if (target && target.userId && target.userId !== currentUser.id && !target.userId.startsWith('guest_')) {
+        const notifId = 'notif_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
+        const notif: AppNotification = {
+          id: notifId,
+          recipientId: target.userId,
+          type: 'reflection_reply',
+          actorId: currentUser.id,
+          actorName: reply.authorName,
+          actorAvatar: reply.authorAvatar || '',
+          storyId: target.storyId,
+          message: reply.content.slice(0, 100),
+          read: false,
+          createdAt: reply.createdAt,
+        };
+        await setDoc(doc(db, 'notifications', notifId), notif).catch(() => {});
+      }
+      addToast('Reply posted.', 'success');
+      return true;
+    } catch (err) {
+      console.warn('Reply update notice:', err);
+      addToast('Could not save reply right now.', 'error');
+      return false;
+    }
+  };
+
+  const togglePinReflection = async (reflectionId: string): Promise<boolean> => {
+    const target = reflections.find((r) => r.id === reflectionId);
+    if (!target) return false;
+    const nextPinned = !target.isPinned;
+    setReflections((prev) =>
+      prev.map((r) => (r.id === reflectionId ? { ...r, isPinned: nextPinned } : r))
+    );
+    try {
+      await updateDoc(doc(db, 'reflections', reflectionId), { isPinned: nextPinned });
+      addToast(nextPinned ? 'Reflection pinned.' : 'Reflection unpinned.', 'info');
+      return nextPinned;
+    } catch {
+      return nextPinned;
+    }
+  };
+
+  const toggleHideReflection = async (reflectionId: string): Promise<boolean> => {
+    const target = reflections.find((r) => r.id === reflectionId);
+    if (!target) return false;
+    const nextHidden = !target.hidden;
+    setReflections((prev) =>
+      prev.map((r) => (r.id === reflectionId ? { ...r, hidden: nextHidden } : r))
+    );
+    try {
+      await updateDoc(doc(db, 'reflections', reflectionId), { hidden: nextHidden });
+      addToast(nextHidden ? 'Reflection hidden from story.' : 'Reflection restored.', 'info');
+      return nextHidden;
+    } catch {
+      return nextHidden;
+    }
+  };
+
   const getStoryReflections = (storyId: string): StoryReflection[] => {
     return reflections.filter((r) => r.storyId === storyId);
   };
 
-  // Reading Progress Dict (memoized)
-  const readingProgress = useMemo(() => {
+  // Reading Progress Dict (guest localStorage + Firestore subcollection + legacy readingHistory)
+  const readingProgress = useMemo<Record<string, ReadingProgressItem>>(() => {
     const dict: Record<string, ReadingProgressItem> = {};
-    if (currentUser && currentUser.readingHistory) {
-      currentUser.readingHistory.forEach((item) => {
-        dict[item.storyId] = item;
+    if (currentUser) {
+      if (Array.isArray(currentUser.readingHistory)) {
+        currentUser.readingHistory.forEach((item) => {
+          dict[item.storyId] = item;
+        });
+      }
+      (Object.entries(cloudProgress) as [string, ReadingProgressItem][]).forEach(([storyId, item]) => {
+        dict[storyId] = { ...(dict[storyId] || {}), ...item, storyId };
+      });
+    } else {
+      (Object.entries(guestProgress) as [string, ReadingProgressItem][]).forEach(([storyId, item]) => {
+        dict[storyId] = { ...item, storyId };
       });
     }
     return dict;
-  }, [currentUser?.readingHistory]);
+  }, [currentUser, cloudProgress, guestProgress]);
 
   const updateReadingProgress = async (
     storyId: string,
     currentChapterOrId: number | string,
-    progressPercentage: number = 0
+    progressPercentage: number = 0,
+    options?: { scrollPercent?: number; completed?: boolean; chapterIndex?: number }
   ) => {
-    if (!currentUser) return;
-
     const chapterNum = typeof currentChapterOrId === 'number' ? currentChapterOrId : 1;
+    const chapterIndex = options?.chapterIndex ?? Math.max(0, chapterNum - 1);
     const progress = Math.min(100, Math.max(0, Math.round(progressPercentage)));
-
-    const existingList = currentUser.readingHistory || [];
-    const existingIndex = existingList.findIndex((h) => h.storyId === storyId);
-    const existing = existingIndex >= 0 ? existingList[existingIndex] : undefined;
-
-    // Skip no-op updates to avoid redundant Firestore writes and state churn
-    if (
-      existing &&
-      existing.currentChapter === chapterNum &&
-      (existing.progressPercentage ?? existing.progressPercent ?? 0) === progress
-    ) {
-      return;
-    }
-
-    const updatedHistory = [...existingList];
+    const scrollPercent =
+      typeof options?.scrollPercent === 'number'
+        ? Math.min(100, Math.max(0, Math.round(options.scrollPercent)))
+        : undefined;
+    const completed = options?.completed ?? progress >= 95;
+    const nowIso = new Date().toISOString();
 
     const newItem: ReadingProgressItem = {
       storyId,
       currentChapter: chapterNum,
       chapterNumber: chapterNum,
+      chapterIndex,
+      scrollPercent,
       progressPercentage: progress,
       progressPercent: progress,
-      lastReadAt: new Date().toISOString(),
+      completed,
+      lastReadAt: nowIso,
+      updatedAt: nowIso,
     };
 
+    const existing = readingProgress[storyId];
+    if (
+      existing &&
+      existing.currentChapter === chapterNum &&
+      (existing.progressPercentage ?? existing.progressPercent ?? 0) === progress &&
+      Math.abs((existing.scrollPercent ?? 0) - (scrollPercent ?? 0)) < 2 &&
+      Boolean(existing.completed) === completed
+    ) {
+      return;
+    }
+
+    // Guest persistence in localStorage
+    if (!currentUser || !auth.currentUser) {
+      setGuestProgress((prev) => {
+        const next = { ...prev, [storyId]: newItem };
+        writeGuestProgress(next);
+        return next;
+      });
+      return;
+    }
+
+    // Signed-in optimistic update
+    setCloudProgress((prev) => ({ ...prev, [storyId]: newItem }));
+    const existingList = currentUser.readingHistory || [];
+    const existingIndex = existingList.findIndex((h) => h.storyId === storyId);
+    const updatedHistory = [...existingList];
     if (existingIndex >= 0) {
       updatedHistory[existingIndex] = newItem;
     } else {
       updatedHistory.unshift(newItem);
     }
+    setCurrentUser((prev) => (prev ? { ...prev, readingHistory: updatedHistory } : prev));
 
-    setCurrentUser({
-      ...currentUser,
-      readingHistory: updatedHistory,
+    // Throttle Firestore writes to ~1.5s per story (allow immediate save on 0% or 100%)
+    const now = Date.now();
+    const lastWrite = lastProgressWriteRef.current[storyId] || 0;
+    if (progress > 0 && progress < 100 && now - lastWrite < 1500) {
+      return;
+    }
+    lastProgressWriteRef.current[storyId] = now;
+
+    try {
+      await setDoc(doc(db, 'users', auth.currentUser.uid, 'readingProgress', storyId), newItem, { merge: true });
+    } catch {
+      // Subcollection rules fallback to legacy user document array
+    }
+    try {
+      await updateDoc(doc(db, 'users', auth.currentUser.uid), {
+        readingHistory: updatedHistory.slice(0, 60),
+      });
+    } catch (err) {
+      console.warn('Firestore reading progress note:', err);
+    }
+  };
+
+  const resetReadingProgress = async (storyId: string) => {
+    if (!currentUser || !auth.currentUser) {
+      setGuestProgress((prev) => {
+        const next = { ...prev };
+        delete next[storyId];
+        writeGuestProgress(next);
+        return next;
+      });
+      return;
+    }
+
+    setCloudProgress((prev) => {
+      const next = { ...prev };
+      delete next[storyId];
+      return next;
     });
+    const updatedHistory = (currentUser.readingHistory || []).filter((h) => h.storyId !== storyId);
+    setCurrentUser((prev) => (prev ? { ...prev, readingHistory: updatedHistory } : prev));
 
-    if (auth.currentUser) {
-      try {
-        await updateDoc(doc(db, 'users', auth.currentUser.uid), {
-          readingHistory: updatedHistory,
-        });
-      } catch (err) {
-        console.warn('Firestore reading progress note:', err);
-      }
+    try {
+      await deleteDoc(doc(db, 'users', auth.currentUser.uid, 'readingProgress', storyId));
+    } catch {
+      // ignore
+    }
+    try {
+      await updateDoc(doc(db, 'users', auth.currentUser.uid), { readingHistory: updatedHistory });
+    } catch {
+      // ignore
     }
   };
 
   const getStoryProgress = (storyId: string): number => {
-    if (!currentUser || !currentUser.readingHistory) return 0;
-    const record = currentUser.readingHistory.find((h) => h.storyId === storyId);
+    const record = readingProgress[storyId];
     return record ? record.progressPercentage || record.progressPercent || 0 : 0;
+  };
+
+  const isFollowingSeries = (seriesId: string): boolean => {
+    if (currentUser?.followedSeriesIds?.includes(seriesId)) return true;
+    return guestFollowedSeries.includes(seriesId);
+  };
+
+  const toggleFollowSeries = async (seriesId: string): Promise<boolean> => {
+    const currently = isFollowingSeries(seriesId);
+    const nextState = !currently;
+
+    const updatedLocal = nextState
+      ? Array.from(new Set([...guestFollowedSeries, seriesId]))
+      : guestFollowedSeries.filter((id) => id !== seriesId);
+    setGuestFollowedSeries(updatedLocal);
+    try {
+      localStorage.setItem(GUEST_FOLLOWED_SERIES_KEY, JSON.stringify(updatedLocal));
+    } catch {
+      // ignore
+    }
+
+    if (currentUser && auth.currentUser) {
+      const updatedUserIds = nextState
+        ? Array.from(new Set([...(currentUser.followedSeriesIds || []), seriesId]))
+        : (currentUser.followedSeriesIds || []).filter((id) => id !== seriesId);
+      setCurrentUser((prev) => (prev ? { ...prev, followedSeriesIds: updatedUserIds } : prev));
+      try {
+        await updateDoc(doc(db, 'users', auth.currentUser.uid), {
+          followedSeriesIds: updatedUserIds,
+        });
+      } catch {
+        // ignore if rules pending
+      }
+    }
+
+    addToast(
+      nextState ? 'Following series — you will be notified of new episodes.' : 'Unfollowed series.',
+      'info'
+    );
+    return nextState;
   };
 
   // Story Creation and Management
@@ -2509,6 +2805,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setAuthErrorCode,
         authErrorMessage,
         setAuthErrorMessage,
+        pendingGoogleLinkEmail,
+        clearPendingGoogleLink,
         login,
         signInWithGoogle,
         signup,
@@ -2561,6 +2859,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         getSeriesById,
         getStoriesForSeries,
         getSeriesForAuthor,
+        toggleFollowSeries,
+        isFollowingSeries,
         toggleBookmark,
         isBookmarked,
         removeBookmark,
@@ -2573,9 +2873,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         addReflection,
         deleteReflection,
         toggleLikeReflection,
+        replyToReflection,
+        togglePinReflection,
+        toggleHideReflection,
         getStoryReflections,
         readingProgress,
         updateReadingProgress,
+        resetReadingProgress,
         getStoryProgress,
         reports,
         submitReport,

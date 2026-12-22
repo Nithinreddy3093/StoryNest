@@ -19,6 +19,8 @@ import {
   Plus,
 } from 'lucide-react';
 import { motion } from 'motion/react';
+import { formatReadTime, getStoryRemainingMinutes } from '../utils/readingStats';
+import { ReadingProgressItem } from '../types';
 
 interface HomeProps {
   navigate: (route: string) => void;
@@ -26,7 +28,19 @@ interface HomeProps {
 }
 
 export const Home: React.FC<HomeProps> = ({ navigate, onOpenHowItWorks }) => {
-  const { stories, storiesLoading, currentUser, isFollowingUser } = useApp();
+  const { stories, storiesLoading, currentUser, isFollowingUser, readingProgress } = useApp();
+
+  const continueReadingItems = (Object.values(readingProgress) as ReadingProgressItem[])
+    .filter((p) => {
+      const pct = p.progressPercentage ?? p.progressPercent ?? 0;
+      return !p.completed && pct > 0 && pct < 95 && stories.some((s) => s.id === p.storyId);
+    })
+    .sort((a, b) => (b.updatedAt || b.lastReadAt || '').localeCompare(a.updatedAt || a.lastReadAt || ''))
+    .slice(0, 3)
+    .map((p) => ({
+      progress: p,
+      story: stories.find((s) => s.id === p.storyId)!,
+    }));
 
   const publishedStories = stories.filter((s) => {
     if (s.status !== 'published') return false;
@@ -127,6 +141,61 @@ export const Home: React.FC<HomeProps> = ({ navigate, onOpenHowItWorks }) => {
           </div>
         </div>
       </section>
+
+      {/* Continue Reading Shelf (shown only when user has stories in progress) */}
+      {continueReadingItems.length > 0 && (
+        <section className="pt-8 pb-2 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full">
+          <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center gap-2">
+              <BookOpen className="w-4 h-4 text-amber-400" />
+              <h2 className="font-serif-heading text-lg sm:text-xl font-bold text-slate-100">
+                Continue Reading
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate('library')}
+              className="flex items-center gap-1 text-xs font-semibold text-amber-400/90 hover:text-amber-300 py-1 px-2 rounded-lg hover:bg-amber-500/10 cursor-pointer"
+            >
+              <span>My Library</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+            {continueReadingItems.map(({ story, progress }) => {
+              const pct = progress.progressPercentage ?? progress.progressPercent ?? 0;
+              const ch = progress.currentChapter ?? progress.chapterNumber ?? 1;
+              const left = getStoryRemainingMinutes(story, pct);
+              return (
+                <button
+                  key={story.id}
+                  type="button"
+                  onClick={() => navigate(`read:${story.id}`)}
+                  className="text-left flex items-center gap-3.5 p-3 rounded-2xl bg-[#0b111e]/90 border border-slate-800/80 hover:border-amber-500/40 transition-colors cursor-pointer"
+                >
+                  <img
+                    src={story.coverImage}
+                    alt={story.title}
+                    className="w-14 h-20 object-cover rounded-xl shrink-0 bg-slate-900"
+                    loading="lazy"
+                  />
+                  <div className="flex-1 min-w-0 space-y-1.5">
+                    <h3 className="font-serif-heading text-sm font-semibold text-slate-100 truncate">
+                      {story.title}
+                    </h3>
+                    <p className="text-xs text-slate-400">
+                      Ch. {ch} · {left > 0 ? `${formatReadTime(left)} left` : 'Almost done'}
+                    </p>
+                    <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+                      <div className="h-full bg-amber-400 rounded-full" style={{ width: `${Math.max(4, pct)}%` }} />
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Featured Stories Section */}
       <section className="py-8 sm:py-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full">

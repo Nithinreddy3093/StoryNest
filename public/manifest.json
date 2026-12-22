@@ -1,0 +1,25 @@
+{
+  "name": "StoryNest — Stories that stay with you",
+  "short_name": "StoryNest",
+  "description": "Read heartfelt stories, short or long. Love, loss, hope and more. Discover, publish, and explore stories offline or online.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#070b14",
+  "background_color": "#070b14",
+  "categories": ["books", "lifestyle", "entertainment"],
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/og-storynest.jpg",
+      "sizes": "1200x675",
+      "type": "image/jpeg"
+    }
+  ]
+}
