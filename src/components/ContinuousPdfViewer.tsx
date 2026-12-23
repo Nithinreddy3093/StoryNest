@@ -1101,7 +1101,7 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
       : paperTheme === 'night'
         ? {
             shell: 'bg-[#0a0c11] text-slate-100',
-            bar: 'bg-[#10131a]/95 border-slate-800/90 text-slate-100',
+            bar: 'bg-[#10131a]/95 border-white/10 text-slate-100',
             backdrop: 'bg-[#0a0c11]',
             surface: 'bg-[#171b24] border-slate-700/80 text-slate-200',
             button: 'bg-[#181c26] hover:bg-[#232836] border-slate-700/80 text-slate-200',
@@ -1110,7 +1110,7 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
             progressTrack: 'bg-slate-900',
             popover: 'bg-[#141821] border-slate-700/90 text-slate-100',
             input: 'bg-[#0b0e14] border-slate-700 text-slate-100',
-            drawer: 'bg-[#0e1118] border-slate-800/90 text-slate-100',
+            drawer: 'bg-[#0e1118] border-white/10 text-slate-100',
           }
         : {
             shell: 'bg-[#e6eaf0] text-slate-900',
@@ -1158,7 +1158,15 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
           </div>
 
           {/* Slim Single Top Header */}
-          <header className="h-[54px] sm:h-14 px-2.5 sm:px-4 backdrop-blur-md flex items-center justify-between gap-2">
+          <header
+            className={`h-[54px] sm:h-14 px-2.5 sm:px-4 backdrop-blur-md flex items-center justify-between gap-2 transition-colors duration-200 ${
+              paperTheme === 'night'
+                ? 'bg-[#10131a]/95 text-slate-100'
+                : paperTheme === 'sepia'
+                  ? 'bg-[#f4e8d2]/95 text-[#2b1f12]'
+                  : 'bg-white/95 text-slate-900'
+            }`}
+          >
             {/* Left: Back/Close + Thumbnails + Title */}
             <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
               <button
@@ -1196,7 +1204,15 @@ export const ContinuousPdfViewer: React.FC<ContinuousPdfViewerProps> = ({
               )}
 
               <div className="min-w-0 flex-1">
-                <h2 className="text-[13px] sm:text-sm font-serif-heading font-semibold truncate leading-tight">
+                <h2
+                  className={`text-[13px] sm:text-sm font-serif-heading font-semibold truncate leading-tight ${
+                    paperTheme === 'night'
+                      ? 'text-slate-100'
+                      : paperTheme === 'sepia'
+                        ? 'text-[#2b1f12]'
+                        : 'text-slate-900'
+                  }`}
+                >
                   {story.title}
                 </h2>
                 <p className={`text-[11px] truncate leading-tight mt-0.5 ${themeTokens.muted}`}>

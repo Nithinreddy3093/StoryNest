@@ -1,4 +1,5 @@
 import { Story, Chapter } from '../types';
+import { isCoverOrMetadataPage } from './manuscriptParser';
 
 const WORDS_PER_MINUTE = 215;
 
@@ -13,7 +14,13 @@ export function getCleanedChapters(story: Story | null | undefined): Chapter[] {
   if (!story) return [];
   const raw = Array.isArray(story.chapters) ? story.chapters : [];
   const nonEmpty = raw.filter((ch) => (ch?.content || '').trim().length > 0);
-  if (nonEmpty.length > 0) return nonEmpty;
+  if (nonEmpty.length > 0) {
+    const filtered =
+      nonEmpty.length > 1
+        ? nonEmpty.filter((ch, idx) => !isCoverOrMetadataPage(ch.content || '', idx))
+        : nonEmpty;
+    return filtered.length > 0 ? filtered : nonEmpty;
+  }
   if (story.extractedText && story.extractedText.trim().length > 0) {
     return [
       {

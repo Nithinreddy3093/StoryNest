@@ -12,6 +12,8 @@ import {
   cleanTypographyArtifacts,
   isSceneBreak,
   isProseSubheading,
+  isClosingMarker,
+  normalizeClosingMarker,
   normalizeExtractedParagraphs,
   isCoverOrMetadataPage,
   formatCleanChapterTitle,
@@ -24,6 +26,8 @@ ensurePdfWorker();
 export {
   isSceneBreak,
   isProseSubheading,
+  isClosingMarker,
+  normalizeClosingMarker,
   normalizeExtractedParagraphs,
   isCoverOrMetadataPage,
   formatCleanChapterTitle,
@@ -169,13 +173,60 @@ function buildGeometryLines(textContent: any): {
     return { lines: [], medianLeading: 14, leftMargin: 0, maxLineWidth: 0 };
   }
 
-  // Group glyphs by baseline Y (tolerance proportional to font size)
-  const sortedByY = [...glyphs].sort((a, b) => b.y - a.y || a.x - b.x);
+  // Estimate median glyph font size on this page (weighted by character length)
+  const fontSamples: number[] = [];
+  let totalNonWsChars = 0;
+  for (const g of glyphs) {
+    const cleanLen = g.str.trim().length;
+    if (cleanLen === 0 || g.fontSize <= 4 || g.fontSize >= 80) continue;
+    totalNonWsChars += cleanLen;
+    const weight = Math.min(cleanLen, 8);
+    for (let i = 0; i < weight; i++) {
+      fontSamples.push(Math.round(g.fontSize * 2) / 2);
+    }
+  }
+  fontSamples.sort((a, b) => a - b);
+  const pageMedianFont =
+    fontSamples.length > 0 ? fontSamples[Math.floor(fontSamples.length / 2)] : 12;
+
+  // Separate likely floated drop-cap single-letter glyphs so they attach cleanly to the start
+  // of their paragraph line instead of forming stray single-letter lines or jumping to line ends
+  const dropCaps: PositionedGlyph[] = [];
+  const normalGlyphs: PositionedGlyph[] = [];
+  const canDetectDropCaps = totalNonWsChars >= 20 && pageMedianFont > 0;
+
+  for (const g of glyphs) {
+    const trimmed = g.str.trim();
+    const isCandidateDropCap =
+      canDetectDropCaps &&
+      trimmed.length === 1 &&
+      /^[A-Za-z]$/.test(trimmed) &&
+      g.fontSize >= pageMedianFont * 1.45;
+
+    if (isCandidateDropCap) {
+      // Do NOT pull a letter out if another large heading glyph sits on the same baseline
+      const hasLargePeer = glyphs.some(
+        (other) =>
+          other !== g &&
+          other.str.trim().length > 0 &&
+          other.fontSize >= g.fontSize * 0.78 &&
+          Math.abs(other.y - g.y) <= Math.max(4, g.fontSize * 0.35)
+      );
+      if (!hasLargePeer) {
+        dropCaps.push({ ...g, str: trimmed });
+        continue;
+      }
+    }
+    normalGlyphs.push(g);
+  }
+
+  // Group normal glyphs by baseline Y (tight tolerance to keep adjacent lines distinct)
+  const sortedByY = [...normalGlyphs].sort((a, b) => b.y - a.y || a.x - b.x);
   const buckets: { y: number; avgFont: number; items: PositionedGlyph[] }[] = [];
 
   for (const g of sortedByY) {
     if (!g.str.trim() && g.str.length === 0) continue;
-    const tol = Math.max(3, Math.min(8, g.fontSize * 0.42));
+    const tol = Math.max(2, Math.min(5, g.fontSize * 0.3));
     const bucket = buckets.find((b) => Math.abs(b.y - g.y) <= tol);
     if (bucket) {
       bucket.items.push(g);
@@ -226,8 +277,9 @@ function buildGeometryLines(textContent: any): {
       }
     }
 
-    const cleaned = cleanTypographyArtifacts(text);
-    if (!cleaned) continue;
+    const rawCleaned = cleanTypographyArtifacts(text);
+    if (!rawCleaned) continue;
+    const cleaned = isClosingMarker(rawCleaned) ? normalizeClosingMarker(rawCleaned) : rawCleaned;
 
     const gapBefore = prevY !== null ? Math.abs(prevY - bucket.y) : 0;
     if (gapBefore > 4 && gapBefore < 90) {
@@ -248,6 +300,34 @@ function buildGeometryLines(textContent: any): {
     });
 
     prevY = bucket.y;
+  }
+
+  // Attach each floated drop-cap to the start of its matching right-side top line
+  for (const dc of dropCaps) {
+    const dcWidth = dc.width > 0 ? dc.width : dc.fontSize * 0.62;
+    let bestIdx = -1;
+    let bestY = -Infinity;
+
+    for (let i = 0; i < lines.length; i++) {
+      const ln = lines[i];
+      const vertOffset = ln.y - dc.y; // > 0 when line baseline is above drop-cap baseline
+      const withinVertical = vertOffset >= -dc.fontSize * 0.45 && vertOffset <= dc.fontSize * 1.15;
+      const toTheRight = ln.x >= dc.x - 4 && ln.x - (dc.x + dcWidth) <= Math.max(dc.fontSize * 1.8, 36);
+      if (withinVertical && toTheRight && ln.y > bestY) {
+        bestY = ln.y;
+        bestIdx = i;
+      }
+    }
+
+    if (bestIdx !== -1) {
+      const target = lines[bestIdx];
+      const horizGap = target.x - (dc.x + dcWidth);
+      const needsSpace = horizGap > Math.max(4, target.fontSize * 0.35);
+      const oldX = target.x;
+      target.text = needsSpace ? `${dc.str} ${target.text}` : `${dc.str}${target.text}`;
+      target.x = Math.min(oldX, dc.x);
+      target.width = (target.width || 0) + Math.max(0, oldX - dc.x) + dcWidth;
+    }
   }
 
   yDeltas.sort((a, b) => a - b);

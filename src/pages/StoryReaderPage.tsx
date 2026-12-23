@@ -8,6 +8,8 @@ import {
   formatCleanChapterTitle,
   isProseSubheading,
   isSceneBreak,
+  isClosingMarker,
+  normalizeClosingMarker,
 } from '../utils/pdfExtractor';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
@@ -1080,13 +1082,13 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
                     </button>
                   </div>
 
-                  <p className={`text-xs mt-2 line-clamp-2 sm:line-clamp-3 leading-relaxed hidden sm:block ${getMutedTextClass()}`}>
+                  <p className={`text-xs mt-2 leading-relaxed whitespace-pre-line hidden sm:block ${getMutedTextClass()}`}>
                     {story.description}
                   </p>
                 </div>
               </div>
 
-              <p className={`text-xs mt-1 line-clamp-3 leading-relaxed sm:hidden ${getMutedTextClass()}`}>
+              <p className={`text-xs mt-1 leading-relaxed whitespace-pre-line sm:hidden ${getMutedTextClass()}`}>
                 {story.description}
               </p>
 
@@ -1248,7 +1250,15 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
 
                   {/* Resume Pill */}
                   {resumedBanner && (
-                    <div className="mt-5 inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-amber-500/12 border border-amber-500/30 text-xs text-amber-300">
+                    <div
+                      className={`mt-5 inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full border text-xs font-medium ${
+                        theme === 'sepia'
+                          ? 'bg-[#e9d7b5] border-[#a97834] text-[#4a2b06]'
+                          : theme === 'light'
+                            ? 'bg-amber-50 border-amber-400 text-amber-900'
+                            : 'bg-amber-500/12 border-amber-500/30 text-amber-300'
+                      }`}
+                    >
                       <span>Resumed from Chapter {resumedBanner.chapter}</span>
                       <button
                         type="button"
@@ -1258,7 +1268,13 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
                           setResumedBanner(null);
                           window.scrollTo({ top: 0, behavior: 'smooth' });
                         }}
-                        className="inline-flex items-center gap-1 underline underline-offset-2 font-semibold hover:text-amber-200 cursor-pointer"
+                        className={`inline-flex items-center gap-1 underline underline-offset-2 font-semibold cursor-pointer ${
+                          theme === 'sepia'
+                            ? 'text-[#3a2003] hover:text-[#1f1000]'
+                            : theme === 'light'
+                              ? 'text-amber-950 hover:text-black'
+                              : 'hover:text-amber-200'
+                        }`}
                       >
                         <RotateCcw className="w-3 h-3" />
                         Start over
@@ -1303,6 +1319,24 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
                               }`}
                             >
                               ✦ ✦ ✦
+                            </div>
+                          );
+                        }
+
+                        if (isClosingMarker(trimmed)) {
+                          return (
+                            <div
+                              key={pIndex}
+                              id={`reader-para-${pIndex}`}
+                              className={`py-4 text-center font-serif-heading font-semibold uppercase tracking-[0.22em] text-sm select-none ${
+                                theme === 'sepia'
+                                  ? 'text-[#6e3e08]'
+                                  : theme === 'light'
+                                    ? 'text-slate-700'
+                                    : 'text-amber-400/90'
+                              }`}
+                            >
+                              {normalizeClosingMarker(trimmed)}
                             </div>
                           );
                         }

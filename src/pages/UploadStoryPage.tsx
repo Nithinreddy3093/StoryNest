@@ -416,7 +416,7 @@ export const UploadStoryPage: React.FC<UploadStoryPageProps> = ({
       setSubtitle(parsed.suggestedSubtitle);
     }
     if (!description.trim() && parsed.suggestedSynopsis) {
-      setDescription(parsed.suggestedSynopsis.slice(0, 300));
+      setDescription(parsed.suggestedSynopsis.slice(0, 2000));
     }
   };
 
@@ -524,7 +524,7 @@ export const UploadStoryPage: React.FC<UploadStoryPageProps> = ({
           setTitle(parsed.suggestedTitle || niceTitle);
         }
         if (!description.trim() && parsed.suggestedSynopsis) {
-          setDescription(parsed.suggestedSynopsis.slice(0, 300));
+          setDescription(parsed.suggestedSynopsis.slice(0, 2000));
         }
         addToast(`Imported ${parsed.chapters.length} chapter(s) from ${file.name}!`, 'success');
       } else {
@@ -542,7 +542,7 @@ export const UploadStoryPage: React.FC<UploadStoryPageProps> = ({
         setUsedFallbackSingle(parsed.usedFallbackSingle);
         if (!title.trim() && niceTitle) setTitle(niceTitle);
         if (!description.trim() && parsed.suggestedSynopsis) {
-          setDescription(parsed.suggestedSynopsis.slice(0, 300));
+          setDescription(parsed.suggestedSynopsis.slice(0, 2000));
         }
         addToast(`Loaded ${parsed.chapters.length} chapter(s) from ${file.name}!`, 'success');
       }
@@ -618,7 +618,7 @@ export const UploadStoryPage: React.FC<UploadStoryPageProps> = ({
     setImportSummary(parsed.summary);
     setUsedFallbackSingle(parsed.usedFallbackSingle);
     if (!description.trim() && parsed.suggestedSynopsis) {
-      setDescription(parsed.suggestedSynopsis.slice(0, 300));
+      setDescription(parsed.suggestedSynopsis.slice(0, 2000));
     }
     addToast(
       `Detected ${parsed.chapters.length} chapter${parsed.chapters.length === 1 ? '' : 's'}!`,
@@ -2086,7 +2086,7 @@ export const UploadStoryPage: React.FC<UploadStoryPageProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      const auto = extractSynopsisFromChapters(chapters, 290);
+                      const auto = extractSynopsisFromChapters(chapters, 1200);
                       if (auto) {
                         setDescription(auto);
                         addToast('Filled synopsis from your opening lines.', 'info');
@@ -2099,16 +2099,16 @@ export const UploadStoryPage: React.FC<UploadStoryPageProps> = ({
                     <Wand2 className="w-3 h-3" /> Use first 2 lines
                   </button>
                   <span className="text-[11px] text-slate-500 tabular-nums">
-                    {description.length}/300
+                    {description.length}/2000
                   </span>
                 </div>
               </div>
               <textarea
-                rows={3}
-                maxLength={300}
+                rows={4}
+                maxLength={2000}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Hook your readers in 2–3 sentences..."
+                placeholder="Hook your readers with a full blurb..."
                 className="w-full bg-[#070b14] border border-slate-700 rounded-xl p-3.5 text-base sm:text-xs text-slate-100 placeholder-slate-500 leading-relaxed focus:outline-none focus:border-amber-500"
               />
             </div>

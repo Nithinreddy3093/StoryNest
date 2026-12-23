@@ -95,14 +95,66 @@ export function normalizeSceneBreak(text: string): string {
 }
 
 /**
- * Detects closing markers like "— THE END —", "THE END", "Fin", "End of story".
+ * Detects wide letter-spaced text such as "S O N G S   P L A Y E D" or "C H A P T E R".
+ */
+export function isWideLetterSpacedText(text: string): boolean {
+  const trimmed = (text || '').trim();
+  if (!trimmed) return false;
+  const tokens = trimmed.split(/\s+/).filter((t) => /[A-Za-z]/.test(t));
+  if (tokens.length < 4) return false;
+  const singleLetters = tokens.filter((t) => /^[A-Za-z]$/.test(t)).length;
+  return singleLetters / tokens.length >= 0.75;
+}
+
+/**
+ * Collapses single-letter runs when text is wide letter-spaced (preserving multi-space word gaps).
+ */
+export function collapseLetterSpacing(text: string): string {
+  if (!isWideLetterSpacedText(text)) return text;
+  return (text || '')
+    .replace(/\u00A0/g, ' ')
+    .trim()
+    .split(/ {2,}/)
+    .map((group) => {
+      const gTokens = group.trim().split(/\s+/);
+      const singleCount = gTokens.filter((t) => /^[A-Za-z]$/.test(t)).length;
+      if (gTokens.length >= 2 && singleCount / gTokens.length >= 0.75) {
+        return gTokens.join('');
+      }
+      return group.trim();
+    })
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Detects closing markers like "— THE END —", "—THEEND—", "THE END", "Fin", "End of story".
  */
 export function isClosingMarker(text: string): boolean {
   const trimmed = (text || '').trim();
-  if (!trimmed || trimmed.length > 36) return false;
-  return /^[—–\-~*\s]*(the\s+end|end\s+of\s+(?:the\s+)?story|fin|to\s+be\s+continued)[.!—–\-~*\s]*$/i.test(
-    trimmed
+  if (!trimmed || trimmed.length > 44) return false;
+  const compact = trimmed.replace(/\s+/g, ' ');
+  return /^[—–\-~*\s]*(the\s*end|end\s+of\s+(?:the\s+)?story|fin|to\s+be\s+continued)[.!—–\-~*\s]*$/i.test(
+    compact
   );
+}
+
+/**
+ * Normalizes any closing marker to clean, evenly spaced typography (e.g., "— THE END —").
+ */
+export function normalizeClosingMarker(text: string): string {
+  const trimmed = (text || '').trim();
+  if (!isClosingMarker(trimmed)) return trimmed;
+  const core = trimmed
+    .replace(/^[—–\-~*\s]+|[.!—–\-~*\s]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (/^the\s*end$/i.test(core)) return '— THE END —';
+  if (/^end\s+of\s+(?:the\s+)?story$/i.test(core)) return `— ${core.toUpperCase()} —`;
+  if (/^to\s+be\s+continued$/i.test(core)) return '— TO BE CONTINUED —';
+  if (/^fin$/i.test(core)) return '— FIN —';
+  return `— ${core.toUpperCase()} —`;
 }
 
 /**
@@ -133,6 +185,7 @@ const EXPLICIT_CHAPTER_LABEL_ONLY_REGEX =
 export function isProseSubheading(text: string): boolean {
   const trimmed = (text || '').trim();
   if (!trimmed || trimmed.length > 90 || trimmed.includes('\n')) return false;
+  if (trimmed.replace(/[^A-Za-z0-9]/g, '').length <= 1) return false;
   if (isSceneBreak(trimmed) || isClosingMarker(trimmed) || isStandalonePageNumber(trimmed)) return false;
 
   // Reject dialogue / quote starts
@@ -181,6 +234,9 @@ export function isChapterHeadingLine(
 ): boolean {
   const trimmed = cleanTypographyArtifacts(line.text);
   if (!trimmed || trimmed.length > 92) return false;
+  // Never split a chapter on a single-letter/single-character line (e.g. stray drop-caps B, V, T, W)
+  const alphaNum = trimmed.replace(/[^A-Za-z0-9]/g, '');
+  if (trimmed.length <= 1 || /^[A-Za-z]$/.test(trimmed) || alphaNum.length <= 1) return false;
   if (isSceneBreak(trimmed) || isClosingMarker(trimmed) || isStandalonePageNumber(trimmed)) return false;
   if (/^["“'‘—–]/.test(trimmed)) return false;
   if (/[,;]$/.test(trimmed)) return false;
@@ -197,9 +253,9 @@ export function isChapterHeadingLine(
     }
   }
 
-  // 2. Font-size boost (>= 1.18x body font size)
+  // 2. Font-size boost (>= 1.18x body font size), strictly requiring real heading text (never single letters)
   const hasFontBoost = bodyFontSize > 0 && line.fontSize >= bodyFontSize * 1.18;
-  if (hasFontBoost) {
+  if (hasFontBoost && trimmed.length >= 3 && !isWideLetterSpacedText(trimmed)) {
     const words = trimmed.split(/\s+/);
     const maxWords = isTopOfPage ? 12 : 9;
     if (words.length >= 1 && words.length <= maxWords && !/[.!?]$/.test(trimmed)) {
@@ -255,9 +311,9 @@ export function normalizeExtractedParagraphs(text: string): string {
 
     if (lines.length === 0) continue;
 
-    let current = normalizeSceneBreak(lines[0]);
+    let current = normalizeClosingMarker(normalizeSceneBreak(lines[0]));
     for (let i = 1; i < lines.length; i++) {
-      const next = normalizeSceneBreak(lines[i]);
+      const next = normalizeClosingMarker(normalizeSceneBreak(lines[i]));
       const currentIsSpecial = isProseSubheading(current) || isSceneBreak(current) || isClosingMarker(current);
       const nextIsSpecial = isProseSubheading(next) || isSceneBreak(next) || isClosingMarker(next);
       const prevEndsSentence = endsWithTerminalPunctuation(current);
@@ -283,7 +339,7 @@ export function normalizeExtractedParagraphs(text: string): string {
   // Pass 2: join split mid-sentence paragraphs across breaks
   const mergedBlocks: string[] = [];
   for (const block of pass1Blocks) {
-    const trimmed = normalizeSceneBreak(block.replace(/\s{2,}/g, ' ').trim());
+    const trimmed = normalizeClosingMarker(normalizeSceneBreak(block.replace(/\s{2,}/g, ' ').trim()));
     if (!trimmed) continue;
 
     if (mergedBlocks.length === 0) {
@@ -318,7 +374,7 @@ export function normalizeExtractedParagraphs(text: string): string {
  * Detects whether an early page looks purely like a cover, title, or metadata page.
  */
 export function isCoverOrMetadataPage(text: string, pageIndexZeroBased: number): boolean {
-  if (pageIndexZeroBased > 2) return false;
+  if (pageIndexZeroBased > 3) return false;
   const trimmed = (text || '').trim();
   if (!trimmed) return true;
 
@@ -340,13 +396,15 @@ export function isCoverOrMetadataPage(text: string, pageIndexZeroBased: number):
     /\bstorynest\b/.test(lower),
     /\bcover\b/.test(lower) && words.length < 40,
     /\btable of contents\b/.test(lower),
-    /\bdedicated to\b/.test(lower) && words.length < 60,
+    /\b(dedicated to|for my|in memory of)\b/.test(lower) && words.length < 60,
     /\bfirst edition\b/.test(lower),
     /\bpublished\b/.test(lower) && words.length < 60,
   ].filter(Boolean).length;
 
-  // Sparse early page with no explicit chapter heading (title page, epigraph, cover text)
-  if (pageIndexZeroBased <= 1 && !hasExplicitHeading && words.length < 45) return true;
+  // Page 1 cover/title page without explicit chapter body
+  if (pageIndexZeroBased === 0 && !hasExplicitHeading && words.length < 60) return true;
+  // Sparse front-matter pages (< 40 words: title, dedication, epigraph)
+  if (pageIndexZeroBased <= 3 && !hasExplicitHeading && words.length < 40) return true;
   // Metadata page with explicit cues
   if (words.length < 110 && metadataHits >= 2) return true;
   if (pageIndexZeroBased === 0 && words.length < 95 && metadataHits >= 1) return true;
@@ -378,12 +436,23 @@ export function formatCleanChapterTitle(title: string | undefined, index: number
  * Normalizes a header/footer candidate for cross-page repetition detection.
  */
 function normalizeHeaderFooterKey(text: string): string {
-  return cleanTypographyArtifacts(text)
+  const base = cleanTypographyArtifacts(text)
     .toLowerCase()
     .replace(/\b\d+\b/g, '#')
     .replace(/[~—–\-•·|]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
+  if (isWideLetterSpacedText(base)) {
+    return base.replace(/\s+/g, '');
+  }
+  return base;
+}
+
+function compactHeaderFingerprint(text: string): string {
+  return cleanTypographyArtifacts(text)
+    .toLowerCase()
+    .replace(/\b\d+\b/g, '#')
+    .replace(/[^a-z#]/g, '');
 }
 
 /**
@@ -419,6 +488,8 @@ export function detectRepeatingHeadersFooters(pages: RawPdfPage[]): Set<string> 
   counts.forEach((count, key) => {
     if (count >= threshold) {
       repeating.add(key);
+      const compact = key.replace(/[^a-z#]/g, '');
+      if (compact.length >= 4) repeating.add(compact);
     }
   });
 
@@ -530,7 +601,7 @@ function linesToParagraphs(lines: PdfTextLine[], medianLeading: number, leftMarg
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    const txt = normalizeSceneBreak(cleanTypographyArtifacts(line.text));
+    const txt = normalizeClosingMarker(normalizeSceneBreak(cleanTypographyArtifacts(line.text)));
     if (!txt) continue;
 
     if (isSceneBreak(txt) || isClosingMarker(txt)) {
@@ -642,7 +713,22 @@ export function parsePdfPagesToChapters(
         }
         const isEdgeLine = i < 2 || i >= page.lines.length - 2;
         const isLargeTitleLine = page.pageNumber <= 3 && line.fontSize >= bodyFontSize * 1.35;
-        if (isEdgeLine && !isLargeTitleLine && repeatingHeaders.has(normalizeHeaderFooterKey(txt))) {
+        const headerKey = normalizeHeaderFooterKey(txt);
+        const headerCompact = compactHeaderFingerprint(txt);
+        const titleCompact = options.fallbackTitle
+          ? options.fallbackTitle.toLowerCase().replace(/[^a-z0-9]/g, '')
+          : '';
+        const matchesRepeating =
+          repeatingHeaders.has(headerKey) ||
+          (headerCompact.length >= 4 && repeatingHeaders.has(headerCompact));
+        const matchesTitleRunningHeader =
+          page.pageNumber >= 2 &&
+          i < 2 &&
+          titleCompact.length >= 4 &&
+          headerCompact.replace(/#/g, '') === titleCompact &&
+          line.fontSize <= bodyFontSize * 1.15;
+
+        if (isEdgeLine && !isLargeTitleLine && (matchesRepeating || matchesTitleRunningHeader)) {
           strippedLinesCount++;
           continue;
         }
@@ -674,7 +760,7 @@ export function parsePdfPagesToChapters(
   if (skipFrontMatter && mode !== 'by-page') {
     for (let i = 0; i < cleanedPages.length; i++) {
       const p = cleanedPages[i];
-      const isEarly = i <= 2;
+      const isEarly = i <= 3;
       const topLine = p.lines[0];
       const startsWithExplicitChapter =
         topLine && EXPLICIT_CHAPTER_REGEX.test(cleanTypographyArtifacts(topLine.text));
@@ -937,7 +1023,7 @@ export function parsePdfPagesToChapters(
 /**
  * Generates a crisp suggested synopsis using the first 2 meaningful sentences/lines.
  */
-export function extractSynopsisFromChapters(chapters: Chapter[], maxChars = 280): string {
+export function extractSynopsisFromChapters(chapters: Chapter[], maxChars = 1200): string {
   for (const ch of chapters) {
     const blocks = (ch.content || '')
       .split(/\n{2,}/)
@@ -946,9 +1032,19 @@ export function extractSynopsisFromChapters(chapters: Chapter[], maxChars = 280)
     if (blocks.length > 0) {
       const combined = blocks.slice(0, 2).join(' ').replace(/\s+/g, ' ').trim();
       if (combined.length <= maxChars) return combined;
-      const truncated = combined.slice(0, maxChars - 3);
-      const lastSpace = truncated.lastIndexOf(' ');
-      return (lastSpace > 80 ? truncated.slice(0, lastSpace) : truncated).trim() + '...';
+      const candidate = combined.slice(0, maxChars);
+      // Prefer ending cleanly at a sentence boundary rather than mid-sentence or mid-word
+      const minSentenceEnd = Math.floor(maxChars * 0.4);
+      const lastPeriod = Math.max(
+        candidate.lastIndexOf('. '),
+        candidate.lastIndexOf('! '),
+        candidate.lastIndexOf('? ')
+      );
+      if (lastPeriod >= minSentenceEnd) {
+        return candidate.slice(0, lastPeriod + 1).trim();
+      }
+      const lastSpace = candidate.lastIndexOf(' ');
+      return (lastSpace > 40 ? candidate.slice(0, lastSpace) : candidate).trim().replace(/[,;:\-–—]+$/, '') + '…';
     }
   }
   return '';

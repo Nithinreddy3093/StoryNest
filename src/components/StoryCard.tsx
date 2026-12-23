@@ -116,20 +116,28 @@ export const StoryCard: React.FC<StoryCardProps> = ({ story, onSelectStory }) =>
           </div>
 
           {/* Clean unboxed genre & read-time metadata */}
-          <div className="flex items-center gap-1.5 text-xs text-[#A39E96] truncate pt-0.5">
+          <div className="flex items-center gap-1.5 text-xs text-[#A39E96] truncate pt-0.5 min-w-0">
             <span className="truncate">{story.genre}</span>
-            <span aria-hidden="true">·</span>
+            <span aria-hidden="true" className="shrink-0">·</span>
             <span className="inline-flex items-center gap-1 shrink-0 tabular-nums">
-              <Clock className="w-3 h-3 text-[#A39E96]/70" />
+              <Clock className="w-3 h-3 text-[#A39E96]/70 shrink-0" />
               {formatReadTime(getStoryReadMinutes(story))}
+            </span>
+          </div>
+
+          {/* Chapter / format label kept on its own clean row so action buttons never clip */}
+          <div className="flex items-center gap-1 text-[11px] text-[#DFB07A]/90 min-w-0" title="Story format">
+            <FileText className="w-3 h-3 text-[#DFB07A] shrink-0" />
+            <span className="font-semibold tracking-wide truncate">
+              {getStoryFormatLabel(story)}
             </span>
           </div>
         </div>
 
-        {/* Stats, Actions & PDF Indicator */}
-        <div className="flex items-center justify-between gap-2 text-xs text-[#A39E96] pt-2 border-t border-white/[0.08] tabular-nums">
-          <div className="flex items-center gap-2.5">
-            <div className="flex items-center gap-1" title={`${story.views.toLocaleString()} views`}>
+        {/* Stats & Actions */}
+        <div className="flex items-center justify-between gap-2 min-w-0 text-xs text-[#A39E96] pt-2 border-t border-white/[0.08] tabular-nums">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="flex items-center gap-1 shrink-0" title={`${story.views.toLocaleString()} views`}>
               <Eye className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               <span className="text-xs">{formatCount(story.views)}</span>
             </div>
@@ -140,7 +148,7 @@ export const StoryCard: React.FC<StoryCardProps> = ({ story, onSelectStory }) =>
                 e.stopPropagation();
                 toggleLike(story.id);
               }}
-              className={`flex items-center gap-1 transition-colors hover:text-rose-400 py-1 cursor-pointer ${
+              className={`flex items-center gap-1 shrink-0 transition-colors hover:text-rose-400 py-1 cursor-pointer ${
                 liked ? 'text-rose-400 font-medium' : 'text-slate-400'
               }`}
               aria-label={`Like story (${story.likes})`}
@@ -151,24 +159,18 @@ export const StoryCard: React.FC<StoryCardProps> = ({ story, onSelectStory }) =>
             </button>
           </div>
 
-          <div className="flex items-center gap-1">
-            <div className="hidden sm:flex items-center gap-1 text-[#DFB07A]/90 mr-1" title="Story format">
-              <FileText className="w-3.5 h-3.5 text-[#DFB07A] shrink-0" />
-              <span className="font-semibold text-[10px] tracking-wide whitespace-nowrap">
-                {getStoryFormatLabel(story)}
-              </span>
-            </div>
+          <div className="flex items-center gap-0.5 shrink-0">
             <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 openShareModal({ story });
               }}
-              className="p-1.5 rounded-lg text-[#A39E96] hover:text-[#DFB07A] hover:bg-white/[0.06] transition-colors min-w-[32px] min-h-[32px] flex items-center justify-center cursor-pointer"
+              className="p-1.5 rounded-lg text-[#A39E96] hover:text-[#DFB07A] hover:bg-white/[0.06] transition-colors w-8 h-8 shrink-0 flex items-center justify-center cursor-pointer"
               aria-label="Share story link"
               title="Share Story Link"
             >
-              <Share2 className="w-3.5 h-3.5" />
+              <Share2 className="w-3.5 h-3.5 shrink-0" />
             </button>
             <button
               type="button"
@@ -176,7 +178,7 @@ export const StoryCard: React.FC<StoryCardProps> = ({ story, onSelectStory }) =>
                 e.stopPropagation();
                 toggleBookmark(story.id);
               }}
-              className={`p-1.5 rounded-lg transition-colors min-w-[32px] min-h-[32px] flex items-center justify-center cursor-pointer ${
+              className={`p-1.5 rounded-lg transition-colors w-8 h-8 shrink-0 flex items-center justify-center cursor-pointer ${
                 bookmarked
                   ? 'text-[#DFB07A] bg-[#DFB07A]/15 hover:bg-[#DFB07A]/25'
                   : 'text-[#A39E96] hover:text-[#DFB07A] hover:bg-white/[0.06]'
@@ -184,7 +186,7 @@ export const StoryCard: React.FC<StoryCardProps> = ({ story, onSelectStory }) =>
               aria-label={bookmarked ? 'Remove bookmark' : 'Bookmark story'}
               title={bookmarked ? 'Remove bookmark' : 'Bookmark story'}
             >
-              <Bookmark className={`w-3.5 h-3.5 ${bookmarked ? 'fill-current' : ''}`} />
+              <Bookmark className={`w-3.5 h-3.5 shrink-0 ${bookmarked ? 'fill-current' : ''}`} />
             </button>
           </div>
         </div>
