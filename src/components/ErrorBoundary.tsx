@@ -88,7 +88,8 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
   };
 
   handleGoHome = () => {
-    window.location.hash = 'home';
+    window.history.pushState(null, '', '/');
+    window.dispatchEvent(new PopStateEvent('popstate'));
     this.setState({ hasError: false, isUpdating: false, errorMessage: '' });
   };
 

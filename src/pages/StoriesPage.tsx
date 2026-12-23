@@ -18,10 +18,18 @@ export const StoriesPage: React.FC<StoriesPageProps> = ({ navigate, initialGenre
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
 
-  // Sync initial genre whenever route switches between plain stories and stories:<genre>
+  // Sync initial genre & optional ?q= query param from clean URL
   useEffect(() => {
     setSelectedGenre(initialGenre || 'All');
     setCurrentPage(1);
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const q = params.get('q');
+      if (q && !searchQuery) {
+        setSearchQuery(q);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialGenre]);
 
   const genresList: { name: string; icon?: React.ReactNode }[] = [

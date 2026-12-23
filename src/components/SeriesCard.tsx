@@ -2,6 +2,7 @@ import React from 'react';
 import { Series } from '../types';
 import { useApp } from '../context/AppContext';
 import { Layers, BookOpen, User, Clock, ArrowRight } from 'lucide-react';
+import { handleSpaLinkClick } from '../utils/routing';
 
 interface SeriesCardProps {
   series: Series;
@@ -38,9 +39,12 @@ export const SeriesCard: React.FC<SeriesCardProps> = ({
 
   const statusStyle = statusColors[series.status] || statusColors.ongoing;
 
+  const href = `/series/${encodeURIComponent(series.id)}`;
+
   return (
-    <div
-      onClick={() => navigate(`series:${series.id}`)}
+    <a
+      href={href}
+      onClick={(e) => handleSpaLinkClick(e, href, navigate)}
       className="group relative flex flex-col bg-[#0b111e] border border-slate-800/90 hover:border-amber-500/50 rounded-2xl overflow-hidden shadow-lg hover:shadow-2xl hover:shadow-amber-500/5 transition-all duration-300 cursor-pointer text-left"
     >
       {/* Cover and Stack Effect */}
@@ -112,6 +116,6 @@ export const SeriesCard: React.FC<SeriesCardProps> = ({
           </span>
         </div>
       </div>
-    </div>
+    </a>
   );
 };

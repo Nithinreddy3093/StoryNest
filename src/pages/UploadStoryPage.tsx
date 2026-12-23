@@ -1262,13 +1262,14 @@ export const UploadStoryPage: React.FC<UploadStoryPageProps> = ({
               <input
                 type="text"
                 readOnly
-                value={`${window.location.origin}/#read:${publishedStoryId}`}
+                value={`${(import.meta.env.VITE_SITE_URL || 'https://my-story-nest.vercel.app').replace(/\/+$/, '')}/read/${encodeURIComponent(publishedStoryId)}`}
                 className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-300 font-mono min-h-[40px]"
               />
               <button
                 type="button"
                 onClick={() => {
-                  navigator.clipboard.writeText(`${window.location.origin}/#read:${publishedStoryId}`);
+                  const base = (import.meta.env.VITE_SITE_URL || 'https://my-story-nest.vercel.app').replace(/\/+$/, '');
+                  navigator.clipboard.writeText(`${base}/read/${encodeURIComponent(publishedStoryId)}`);
                   addToast('Story link copied!', 'success');
                 }}
                 className="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-lg min-h-[40px] shrink-0"

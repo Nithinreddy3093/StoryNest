@@ -17,6 +17,8 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
+import { buildAbsoluteUrl } from '../utils/routing';
+
 interface ShareModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -36,8 +38,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
 
   if (!isOpen || (!story && !user)) return null;
 
-  // Determine share URL and metadata
-  const baseUrl = window.location.origin + window.location.pathname;
+  // Determine clean canonical share URL and metadata
   let shareUrl = '';
   let title = '';
   let subtitle = '';
@@ -46,7 +47,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
   let badgeLabel = '';
 
   if (story) {
-    shareUrl = `${baseUrl}#read:${story.id}`;
+    shareUrl = buildAbsoluteUrl(`/read/${encodeURIComponent(story.id)}`);
     title = story.title;
     subtitle = `By ${story.author}`;
     description = story.description || `Read "${story.title}" on StoryNest.`;
@@ -54,7 +55,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
     badgeLabel = `${story.genre} • Story`;
   } else if (user) {
     const handle = user.username || user.id;
-    shareUrl = `${baseUrl}#profile:${handle}`;
+    shareUrl = buildAbsoluteUrl(`/author/${encodeURIComponent(handle)}`);
     title = user.name;
     subtitle = user.penName ? `Pen Name: ${user.penName}` : `@${handle} • StoryNest`;
     description = user.bio || `Explore stories and manuscripts by ${user.name} on StoryNest.`;

@@ -330,7 +330,8 @@ export const SeriesDetailPage: React.FC<SeriesDetailPageProps> = ({
 
               <button
                 onClick={() => {
-                  navigator.clipboard.writeText(`${window.location.origin}/#series:${series.id}`);
+                  const base = (import.meta.env.VITE_SITE_URL || 'https://my-story-nest.vercel.app').replace(/\/+$/, '');
+                  navigator.clipboard.writeText(`${base}/series/${encodeURIComponent(series.id)}`);
                   addToast('Series link copied to clipboard!', 'success');
                 }}
                 className="w-full sm:w-auto px-4 py-3 min-h-[46px] rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700 font-medium text-sm sm:text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"

@@ -21,6 +21,7 @@ import {
   Lock,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import { routeToPath, handleSpaLinkClick } from '../utils/routing';
 
 interface NavbarProps {
   currentRoute: string;
@@ -127,18 +128,25 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
     <header className="sticky top-0 z-40 w-full bg-[#070b14]/85 backdrop-blur-xl border-b border-amber-500/10 shadow-lg shadow-black/20 transition-all">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-20 flex items-center justify-between gap-2.5 sm:gap-3">
         {/* Brand Logo */}
-        <div onClick={() => navigate('home')} className="cursor-pointer">
+        <a
+          href="/"
+          onClick={(e) => handleSpaLinkClick(e, '/', navigate)}
+          className="cursor-pointer"
+          aria-label="StoryNest Home"
+        >
           <StoryNestLogo size="md" />
-        </div>
+        </a>
 
         {/* Desktop Navigation Links */}
-        <nav className="hidden lg:flex items-center space-x-7">
+        <nav className="hidden lg:flex items-center space-x-7" aria-label="Main navigation">
           {navLinks.map((link) => {
             const isActive = currentRoute === link.route;
+            const href = routeToPath(link.route);
             return (
-              <button
+              <a
                 key={link.route}
-                onClick={() => navigate(link.route)}
+                href={href}
+                onClick={(e) => handleSpaLinkClick(e, href, navigate)}
                 className={`relative text-sm font-medium transition-colors py-2 group ${
                   isActive ? 'text-amber-400 font-semibold' : 'text-slate-300 hover:text-white'
                 }`}
@@ -151,7 +159,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
                     transition={{ type: 'spring', stiffness: 380, damping: 30 }}
                   />
                 )}
-              </button>
+              </a>
             );
           })}
         </nav>
@@ -192,14 +200,20 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
                       <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider px-2 py-1">
                         Matching Stories
                       </div>
-                      {liveResults.map((story) => (
-                        <div
+                      {liveResults.map((story) => {
+                        const storyHref = `/read/${encodeURIComponent(story.id)}`;
+                        return (
+                        <a
                           key={story.id}
-                          onClick={() => {
-                            navigate(`read:${story.id}`);
-                            setSearchFocused(false);
-                            setSearchInput('');
-                          }}
+                          href={storyHref}
+                          onClick={(e) =>
+                            handleSpaLinkClick(e, storyHref, navigate, {
+                              onAfter: () => {
+                                setSearchFocused(false);
+                                setSearchInput('');
+                              },
+                            })
+                          }
                           className="flex items-center gap-2.5 p-2 rounded-lg hover:bg-slate-800/80 cursor-pointer transition-colors"
                         >
                           <div className="relative w-8 aspect-[3/4] rounded-md overflow-hidden bg-slate-950 border border-slate-700/50 shrink-0">
@@ -222,8 +236,9 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
                               {story.author} • {story.genre}
                             </p>
                           </div>
-                        </div>
-                      ))}
+                        </a>
+                        );
+                      })}
                       <button
                         onClick={handleSearchSubmit}
                         className="w-full text-center text-xs text-amber-400 hover:text-amber-300 font-medium py-1.5 mt-1 border-t border-slate-800"
@@ -241,16 +256,17 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
             </AnimatePresence>
           </div>
 
-          {/* Upload Story Button */}
-          <button
-            onClick={() => navigate('upload')}
+          {/* Upload / Write Story Button */}
+          <a
+            href="/write"
+            onClick={(e) => handleSpaLinkClick(e, '/write', navigate)}
             className="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs sm:text-xs transition-all duration-200 shadow-md shadow-amber-500/20 hover:shadow-amber-500/30 hover:scale-[1.02] active:scale-[0.98] min-h-[44px] sm:min-h-[40px]"
             title="Publish a story or PDF"
           >
             <Upload className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
             <span className="hidden sm:inline">Upload Story</span>
             <span className="sm:hidden text-xs font-bold">Write</span>
-          </button>
+          </a>
 
           {/* Notifications Bell */}
           {currentUser && (
@@ -512,13 +528,16 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
               <div className="grid grid-cols-2 gap-2">
                 {navLinks.map((link) => {
                   const isActive = currentRoute === link.route;
+                  const href = routeToPath(link.route);
                   return (
-                    <button
+                    <a
                       key={link.route}
-                      onClick={() => {
-                        navigate(link.route);
-                        setMobileMenuOpen(false);
-                      }}
+                      href={href}
+                      onClick={(e) =>
+                        handleSpaLinkClick(e, href, navigate, {
+                          onAfter: () => setMobileMenuOpen(false),
+                        })
+                      }
                       className={`px-3.5 py-2.5 rounded-xl text-left text-sm font-semibold border flex items-center justify-between transition-all min-h-[46px] ${
                         isActive
                           ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-md shadow-amber-500/20'
@@ -527,7 +546,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
                     >
                       <span>{link.name}</span>
                       {isActive && <Sparkles className="w-3.5 h-3.5" />}
-                    </button>
+                    </a>
                   );
                 })}
               </div>

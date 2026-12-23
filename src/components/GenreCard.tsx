@@ -56,11 +56,23 @@ export const GenreCard: React.FC<GenreCardProps> = ({ genre, onSelectGenre }) =>
     }
   };
 
+  const targetGenre = genre.id === 'More Genres' ? 'All' : genre.name;
+  const href = targetGenre === 'All' ? '/stories' : `/stories?genre=${encodeURIComponent(targetGenre)}`;
+
+  const handleClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
+      return;
+    }
+    e.preventDefault();
+    onSelectGenre(targetGenre);
+  };
+
   return (
-    <motion.div
+    <motion.a
+      href={href}
       whileHover={{ y: -6 }}
       transition={{ duration: 0.2 }}
-      onClick={() => onSelectGenre(genre.id === 'More Genres' ? 'All' : genre.name)}
+      onClick={handleClick}
       className="group relative h-80 rounded-2xl overflow-hidden border border-slate-800 hover:border-amber-500/50 shadow-xl cursor-pointer flex flex-col justify-end p-6 transition-all duration-300"
     >
       {/* Background Image */}
@@ -114,6 +126,6 @@ export const GenreCard: React.FC<GenreCardProps> = ({ genre, onSelectGenre }) =>
           <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
         </div>
       </div>
-    </motion.div>
+    </motion.a>
   );
 };

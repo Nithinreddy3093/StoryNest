@@ -1,4 +1,4 @@
-import React, { useState, useEffect, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useCallback, Suspense, lazy } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
@@ -6,6 +6,20 @@ import { ToastContainer } from './components/ToastContainer';
 import { AppBackground } from './components/AppBackground';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { NotFoundPage } from './pages/NotFoundPage';
+import {
+  pathToRoute,
+  routeToPath,
+  parseLegacyHash,
+  ParsedRoute,
+} from './utils/routing';
+import {
+  updatePageSEO,
+  getStaticRouteSEO,
+  buildStoryJsonLd,
+  buildSeriesJsonLd,
+  buildAuthorJsonLd,
+} from './utils/seo';
 import { Loader2, Lock, ShieldAlert, LogIn, ArrowLeft } from 'lucide-react';
 
 // Eager Home for instant first paint
@@ -45,7 +59,7 @@ const PageFallback: React.FC = () => (
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
-  navigate: (route: string) => void;
+  navigate: (route: string, options?: { keepSearch?: boolean; replace?: boolean }) => void;
   requiredRole?: 'admin' | 'author' | 'reader';
   redirectRoute?: string;
   fallbackMessage?: string;
@@ -55,7 +69,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   children,
   navigate,
   requiredRole,
-  redirectRoute = 'home',
+  redirectRoute = '/',
   fallbackMessage,
 }) => {
   const { currentUser, authReady, setShowAuthModal, setAuthModalMode, addToast } = useApp();
@@ -70,18 +84,17 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
       );
       setAuthModalMode('login');
       setShowAuthModal(true);
-      navigate(redirectRoute);
+      navigate(redirectRoute, { replace: true });
       return;
     }
 
     if (requiredRole === 'admin' && currentUser.role !== 'admin') {
       addToast('Administrator privileges required to access this area.', 'error');
-      navigate(redirectRoute);
+      navigate(redirectRoute, { replace: true });
       return;
     }
   }, [authReady, currentUser, requiredRole, navigate, redirectRoute, fallbackMessage, setShowAuthModal, setAuthModalMode, addToast]);
 
-  // While checking initial auth state
   if (!authReady) {
     return (
       <div className="min-h-[60vh] flex flex-col items-center justify-center p-6 text-center">
@@ -91,7 +104,6 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
     );
   }
 
-  // If not authenticated
   if (!currentUser) {
     return (
       <div className="min-h-[70vh] flex items-center justify-center p-6 bg-[#070b14]">
@@ -132,7 +144,6 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
     );
   }
 
-  // If role check fails
   if (requiredRole === 'admin' && currentUser.role !== 'admin') {
     return (
       <div className="min-h-[70vh] flex items-center justify-center p-6 bg-[#070b14]">
@@ -166,51 +177,234 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   return <>{children}</>;
 };
 
+function resolveInitialLocation(): ParsedRoute {
+  if (typeof window === 'undefined') {
+    return { route: 'home', canonicalPath: '/', fullPath: '/', searchParams: new URLSearchParams() };
+  }
+
+  // Seamlessly redirect legacy #hash URLs (from older WhatsApp/Instagram shares) to clean paths
+  if (window.location.hash) {
+    const legacyPath = parseLegacyHash(window.location.hash);
+    if (legacyPath) {
+      window.history.replaceState(null, '', legacyPath);
+      const url = new URL(legacyPath, window.location.origin);
+      return pathToRoute(url.pathname, url.search);
+    }
+  }
+
+  return pathToRoute(window.location.pathname, window.location.search);
+}
+
 const AppContent: React.FC = () => {
-  const { showAuthModal, setShowAuthModal, setAuthModalMode, setSearchQuery } = useApp();
-  // Navigation State
-  const [currentRoute, setCurrentRoute] = useState<string>('home');
+  const {
+    showAuthModal,
+    setShowAuthModal,
+    setAuthModalMode,
+    setSearchQuery,
+    stories,
+    series,
+    allUsers,
+  } = useApp();
+
+  const [locationState, setLocationState] = useState<ParsedRoute>(() => resolveInitialLocation());
   const [showHowItWorks, setShowHowItWorks] = useState<boolean>(false);
 
-  // Sync with browser URL hash if present
+  const currentRoute = locationState.route;
+
+  // Apply initial ?q= search query or /login /signup modal trigger
   useEffect(() => {
-    const handleHashChange = () => {
-      const hash = window.location.hash.replace(/^#\/?/, '');
-      if (hash) {
-        if (hash === 'login' || hash === 'signin' || hash === 'auth') {
-          setAuthModalMode('login');
-          setShowAuthModal(true);
-          return;
+    const q = locationState.searchParams.get('q');
+    if (q) {
+      setSearchQuery(q);
+    }
+    if (locationState.authModalMode) {
+      setAuthModalMode(locationState.authModalMode);
+      setShowAuthModal(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Listen to browser Back / Forward (popstate) and legacy hashchange events
+  useEffect(() => {
+    const handlePopState = () => {
+      if (window.location.hash) {
+        const legacyPath = parseLegacyHash(window.location.hash);
+        if (legacyPath) {
+          window.history.replaceState(null, '', legacyPath);
         }
-        if (hash === 'signup' || hash === 'register') {
-          setAuthModalMode('signup');
-          setShowAuthModal(true);
-          return;
-        }
-        setCurrentRoute(hash);
+      }
+      const parsed = pathToRoute(window.location.pathname, window.location.search);
+      setLocationState(parsed);
+
+      const q = parsed.searchParams.get('q');
+      if (parsed.canonicalPath === '/stories' && q !== null) {
+        setSearchQuery(q);
+      } else if (parsed.canonicalPath !== '/stories') {
+        setSearchQuery('');
+      }
+
+      if (parsed.authModalMode) {
+        setAuthModalMode(parsed.authModalMode);
+        setShowAuthModal(true);
       }
     };
 
-    if (window.location.hash) {
-      handleHashChange();
-    }
+    const handleHashChange = () => {
+      if (!window.location.hash) return;
+      const legacyPath = parseLegacyHash(window.location.hash);
+      if (legacyPath) {
+        window.history.replaceState(null, '', legacyPath);
+        const url = new URL(legacyPath, window.location.origin);
+        const parsed = pathToRoute(url.pathname, url.search);
+        setLocationState(parsed);
+        if (parsed.authModalMode) {
+          setAuthModalMode(parsed.authModalMode);
+          setShowAuthModal(true);
+        }
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    };
 
+    window.addEventListener('popstate', handlePopState);
     window.addEventListener('hashchange', handleHashChange);
-    return () => window.removeEventListener('hashchange', handleHashChange);
-  }, [setShowAuthModal, setAuthModalMode]);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener('hashchange', handleHashChange);
+    };
+  }, [setAuthModalMode, setSearchQuery, setShowAuthModal]);
 
-  const navigate = (route: string, options?: { keepSearch?: boolean }) => {
-    if (!options?.keepSearch) {
-      setSearchQuery('');
+  // Centralized History API navigator (accepts either clean paths "/stories" or legacy keys "stories")
+  const navigate = useCallback(
+    (routeOrPath: string, options?: { keepSearch?: boolean; replace?: boolean }) => {
+      if (!options?.keepSearch) {
+        setSearchQuery('');
+      }
+
+      const targetPath = routeToPath(routeOrPath);
+      const url = new URL(targetPath, window.location.origin);
+
+      // Preserve search query in URL when navigating to /stories with keepSearch
+      if (options?.keepSearch && url.pathname === '/stories' && !url.search) {
+        const currentQ = window.location.search;
+        if (currentQ) {
+          url.search = currentQ;
+        }
+      }
+
+      const nextFull = `${url.pathname}${url.search}`;
+      const currentFull = `${window.location.pathname}${window.location.search}`;
+
+      if (nextFull !== currentFull || window.location.hash) {
+        if (options?.replace) {
+          window.history.replaceState(null, '', nextFull);
+        } else {
+          window.history.pushState(null, '', nextFull);
+        }
+      }
+
+      const parsed = pathToRoute(url.pathname, url.search);
+      setLocationState(parsed);
+
+      if (parsed.authModalMode) {
+        setAuthModalMode(parsed.authModalMode);
+        setShowAuthModal(true);
+      }
+
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [setAuthModalMode, setSearchQuery, setShowAuthModal]
+  );
+
+  // Dynamic per-page SEO metadata, canonical link, Open Graph, robots & JSON-LD
+  useEffect(() => {
+    // Story Reader or PDF Reader
+    if (currentRoute.startsWith('read:') || currentRoute.startsWith('pdf-reader:')) {
+      const isPdf = currentRoute.startsWith('pdf-reader:');
+      const storyId = currentRoute.split(':')[1];
+      const story = stories.find((s) => s.id === storyId);
+      if (story) {
+        updatePageSEO({
+          title: isPdf
+            ? `${story.title} (PDF) by ${story.author} — StoryNest`
+            : `${story.title} by ${story.author} — StoryNest`,
+          description: story.description || `Read "${story.title}" by ${story.author} on StoryNest.`,
+          path: isPdf ? `/pdf/${encodeURIComponent(story.id)}` : `/read/${encodeURIComponent(story.id)}`,
+          image: story.coverImage,
+          type: 'article',
+          noIndex: story.visibility === 'private' || story.visibility === 'unlisted' || story.status !== 'published',
+          jsonLd: buildStoryJsonLd(story),
+        });
+        return;
+      }
+      updatePageSEO({
+        title: isPdf ? 'PDF E-Reader — StoryNest' : 'Story Reader — StoryNest',
+        description: 'Read heartfelt stories on StoryNest.',
+        path: locationState.canonicalPath,
+        type: 'article',
+      });
+      return;
     }
-    setCurrentRoute(route);
-    window.location.hash = route;
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+
+    // Series detail
+    if (currentRoute.startsWith('series:')) {
+      const seriesId = currentRoute.split(':')[1];
+      const foundSeries = series.find((s) => s.id === seriesId);
+      if (foundSeries) {
+        updatePageSEO({
+          title: `${foundSeries.title} — StoryNest Series`,
+          description: foundSeries.description || `Explore ${foundSeries.title} on StoryNest.`,
+          path: `/series/${encodeURIComponent(foundSeries.id)}`,
+          image: foundSeries.coverUrl,
+          type: 'book',
+          noIndex: foundSeries.visibility === 'private' || foundSeries.visibility === 'unlisted',
+          jsonLd: buildSeriesJsonLd(foundSeries),
+        });
+        return;
+      }
+    }
+
+    // Author profile
+    if (currentRoute.startsWith('user:') || currentRoute.startsWith('author:')) {
+      const idOrHandle = currentRoute.slice(currentRoute.indexOf(':') + 1);
+      const foundUser = allUsers.find(
+        (u) =>
+          u.id === idOrHandle ||
+          (u.username && u.username.toLowerCase() === idOrHandle.toLowerCase()) ||
+          u.name.toLowerCase() === idOrHandle.toLowerCase()
+      );
+      if (foundUser) {
+        const handleLabel = foundUser.username ? ` (@${foundUser.username})` : '';
+        updatePageSEO({
+          title: `${foundUser.name}${handleLabel} — StoryNest`,
+          description: foundUser.bio || `Explore stories written by ${foundUser.name} on StoryNest.`,
+          path: `/author/${encodeURIComponent(foundUser.username || foundUser.id)}`,
+          image: foundUser.avatar,
+          type: 'profile',
+          noIndex: Boolean(foundUser.isPrivate || foundUser.accountPrivacy === 'private'),
+          jsonLd: buildAuthorJsonLd(foundUser, foundUser.username || foundUser.id),
+        });
+        return;
+      }
+      updatePageSEO({
+        title: `${idOrHandle} — StoryNest Author`,
+        description: `Explore stories and updates by ${idOrHandle} on StoryNest.`,
+        path: locationState.canonicalPath,
+        type: 'profile',
+      });
+      return;
+    }
+
+    // Static routes, /login, /signup, 404, etc.
+    updatePageSEO(getStaticRouteSEO(currentRoute, locationState.canonicalPath));
+  }, [currentRoute, locationState.canonicalPath, stories, series, allUsers]);
 
   // Route Dispatcher
   const renderCurrentPage = () => {
-    // 1. Reader Route: 'read:storyId' or 'read:storyId:chapterId'
+    if (locationState.isNotFound || currentRoute === 'not-found') {
+      return <NotFoundPage navigate={navigate} path={locationState.canonicalPath} />;
+    }
+
+    // 1. Reader Route: /read/:storyId or /read/:storyId/:chapterId
     if (currentRoute.startsWith('read:')) {
       const parts = currentRoute.split(':');
       const storyId = parts[1];
@@ -224,43 +418,32 @@ const AppContent: React.FC = () => {
       );
     }
 
-    // 1b. PDF E-Reader Route: 'pdf-reader:storyId' or 'pdf-reader/storyId'
-    if (currentRoute.startsWith('pdf-reader:') || currentRoute.startsWith('pdf-reader/')) {
-      const separator = currentRoute.includes(':') ? ':' : '/';
-      const parts = currentRoute.split(separator);
-      const storyId = parts[1];
-      return (
-        <PdfReaderPage
-          storyId={storyId}
-          navigate={navigate}
-        />
-      );
+    // 1b. PDF E-Reader Route: /pdf/:storyId
+    if (currentRoute.startsWith('pdf-reader:')) {
+      const storyId = currentRoute.slice('pdf-reader:'.length);
+      return <PdfReaderPage storyId={storyId} navigate={navigate} />;
     }
 
-    // 1c. Series Route: 'series:seriesId' or 'series/seriesId'
-    if (currentRoute.startsWith('series:') || currentRoute.startsWith('series/')) {
-      const separator = currentRoute.includes(':') ? ':' : '/';
-      const parts = currentRoute.split(separator);
-      const seriesId = parts[1];
+    // 1c. Series Detail Route: /series/:seriesId
+    if (currentRoute.startsWith('series:')) {
+      const seriesId = currentRoute.slice('series:'.length);
       return <SeriesDetailPage seriesId={seriesId} navigate={navigate} />;
     }
 
-    // 2. Stories with initial genre: 'stories:Romance'
+    // 2. Stories with initial genre: /stories?genre=Romance
     if (currentRoute.startsWith('stories:')) {
-      const genre = currentRoute.split(':')[1];
+      const genre = currentRoute.slice('stories:'.length);
       return <StoriesPage navigate={navigate} initialGenre={genre} />;
     }
 
-    // 3. Profile & Author Routes: 'profile:username', 'profile:my-stories', 'user:userId', 'author:name', etc.
+    // 3. Profile & Author Routes
     if (
       currentRoute.startsWith('profile:') ||
-      currentRoute.startsWith('profile/') ||
       currentRoute.startsWith('user:') ||
       currentRoute.startsWith('author:')
     ) {
-      const separator = currentRoute.includes(':') ? ':' : '/';
-      const parts = currentRoute.split(separator);
-      const subroute = parts.slice(1).join(separator);
+      const sepIdx = currentRoute.indexOf(':');
+      const subroute = currentRoute.slice(sepIdx + 1);
       return <ProfilePage navigate={navigate} subroute={subroute} />;
     }
 
@@ -341,65 +524,52 @@ const AppContent: React.FC = () => {
           </ProtectedRoute>
         );
       default:
-        return (
-          <Home
-            navigate={navigate}
-            onOpenHowItWorks={() => setShowHowItWorks(true)}
-          />
-        );
+        return <NotFoundPage navigate={navigate} path={locationState.canonicalPath} />;
     }
   };
 
-  // Check if we are on the reading page to adjust layout padding and footer
-  const isReadingPage = currentRoute.startsWith('read:') || currentRoute.startsWith('pdf-reader:') || currentRoute.startsWith('pdf-reader/');
+  const isReadingPage =
+    currentRoute.startsWith('read:') || currentRoute.startsWith('pdf-reader:');
 
   return (
     <div className="relative min-h-screen bg-[#070b14] text-slate-100 flex flex-col font-sans-ui selection:bg-amber-500/30 selection:text-amber-200">
-      {/* Immersive Sunset & Lantern Reading Atmosphere Background */}
       <AppBackground isReadingPage={isReadingPage} />
 
-      {/* Global Navigation Bar (hidden on distraction-free Story & PDF reading routes) */}
       {!isReadingPage && (
         <div className="relative z-30">
           <Navbar currentRoute={currentRoute} navigate={navigate} />
         </div>
       )}
 
-      {/* Main Content Viewport */}
       <main className="relative z-10 flex-1 w-full">
         <Suspense fallback={<PageFallback />}>{renderCurrentPage()}</Suspense>
       </main>
 
-      {/* Global Footer (shown on all pages except reading room for immersive reading) */}
       {!isReadingPage && (
         <div className="relative z-20">
           <Footer navigate={navigate} />
         </div>
       )}
 
-      {/* Toast Notifications */}
       <div className="relative z-50">
         <ToastContainer />
       </div>
 
-      {/* Authentication Modal (lazy-mounted only when open) */}
       {showAuthModal && (
         <Suspense fallback={null}>
           <AuthModal navigate={navigate} />
         </Suspense>
       )}
 
-      {/* Offline Status Indicator */}
       <OfflineIndicator />
 
-      {/* How It Works Walkthrough Modal (lazy-mounted only when open) */}
       {showHowItWorks && (
         <Suspense fallback={null}>
           <HowItWorksModal
             isOpen={showHowItWorks}
             onClose={() => setShowHowItWorks(false)}
-            onExplore={() => navigate('stories')}
-            onUpload={() => navigate('upload')}
+            onExplore={() => navigate('/stories')}
+            onUpload={() => navigate('/write')}
           />
         </Suspense>
       )}

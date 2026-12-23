@@ -20,7 +20,12 @@ import {
   formatReadTime,
 } from '../utils/readingStats';
 import { AudioMiniPlayer } from '../components/AudioMiniPlayer';
-import { QuoteShareModal } from '../components/QuoteShareModal';
+import {
+  QuoteShareModal,
+  SavedQuoteSnapshot,
+  copyTextWithFallback,
+} from '../components/QuoteShareModal';
+import { SITE_URL } from '../config/site';
 
 const ReportModal = lazy(() =>
   import('../components/ReportModal').then((m) => ({ default: m.ReportModal }))
@@ -192,7 +197,9 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
   const [savedOffline, setSavedOffline] = useState<boolean>(() => isStorySavedOffline(storyId));
 
   // Quote selection & share card modal
-  const [selectedQuote, setSelectedQuote] = useState<string>('');
+  const proseContainerRef = useRef<HTMLDivElement>(null);
+  const [activeQuote, setActiveQuote] = useState<string>('');
+  const [savedQuote, setSavedQuote] = useState<SavedQuoteSnapshot | null>(null);
   const [quoteModalOpen, setQuoteModalOpen] = useState<boolean>(false);
 
   // Persist reading settings
@@ -368,7 +375,7 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
     }
   }, [currentChapterIndex, story?.id, Math.round(scrollProgress / 5)]);
 
-  // Track window scroll progress & text selection for quote sharing
+  // Track window scroll progress & text selection inside prose container for quote sharing
   useEffect(() => {
     const handleScroll = () => {
       const totalHeight = document.documentElement.scrollHeight - window.innerHeight;
@@ -378,22 +385,102 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
       }
     };
 
-    const handleSelection = () => {
-      const sel = window.getSelection()?.toString().trim() || '';
-      if (sel.length >= 16 && sel.length <= 360 && !quoteModalOpen) {
-        setSelectedQuote(sel);
-      } else if (sel.length === 0 && !quoteModalOpen) {
-        setSelectedQuote('');
+    let selectionTimer: number | null = null;
+
+    const isInteractiveElement = (node: Node | null): boolean => {
+      const el =
+        node instanceof Element
+          ? node
+          : node?.parentElement || null;
+      if (!el) return false;
+      return Boolean(
+        el.closest(
+          'input, textarea, select, button, [contenteditable="true"], [role="dialog"], [data-quote-toolbar="true"]'
+        )
+      );
+    };
+
+    const evaluateSelection = (eventTarget?: EventTarget | null) => {
+      if (quoteModalOpen) return;
+      if (
+        eventTarget instanceof Element &&
+        eventTarget.closest('[data-quote-toolbar="true"]')
+      ) {
+        return;
+      }
+
+      const selection = window.getSelection();
+      if (!selection || selection.isCollapsed || selection.rangeCount === 0) {
+        setActiveQuote('');
+        return;
+      }
+
+      const proseEl = proseContainerRef.current;
+      if (!proseEl) {
+        setActiveQuote('');
+        return;
+      }
+
+      if (
+        isInteractiveElement(selection.anchorNode) ||
+        isInteractiveElement(selection.focusNode)
+      ) {
+        setActiveQuote('');
+        return;
+      }
+
+      const range = selection.getRangeAt(0);
+      const insideProse =
+        proseEl.contains(selection.anchorNode) ||
+        proseEl.contains(selection.focusNode) ||
+        range.intersectsNode(proseEl);
+
+      if (!insideProse) {
+        setActiveQuote('');
+        return;
+      }
+
+      const text = selection.toString().replace(/\s+/g, ' ').trim();
+      if (text.length >= 8 && text.length <= 420) {
+        setActiveQuote(text);
+      } else if (text.length === 0) {
+        setActiveQuote('');
+      } else {
+        setActiveQuote('');
       }
     };
 
+    const handleSelectionChange = () => {
+      if (selectionTimer !== null) {
+        window.clearTimeout(selectionTimer);
+      }
+      selectionTimer = window.setTimeout(() => {
+        evaluateSelection();
+      }, 120);
+    };
+
+    const handlePointerSelectionEnd = (e: MouseEvent | TouchEvent) => {
+      if (selectionTimer !== null) {
+        window.clearTimeout(selectionTimer);
+      }
+      const target = e.target;
+      selectionTimer = window.setTimeout(() => {
+        evaluateSelection(target);
+      }, 40);
+    };
+
     window.addEventListener('scroll', handleScroll, { passive: true });
-    document.addEventListener('mouseup', handleSelection);
-    document.addEventListener('touchend', handleSelection);
+    document.addEventListener('selectionchange', handleSelectionChange);
+    document.addEventListener('mouseup', handlePointerSelectionEnd);
+    document.addEventListener('touchend', handlePointerSelectionEnd);
     return () => {
+      if (selectionTimer !== null) {
+        window.clearTimeout(selectionTimer);
+      }
       window.removeEventListener('scroll', handleScroll);
-      document.removeEventListener('mouseup', handleSelection);
-      document.removeEventListener('touchend', handleSelection);
+      document.removeEventListener('selectionchange', handleSelectionChange);
+      document.removeEventListener('mouseup', handlePointerSelectionEnd);
+      document.removeEventListener('touchend', handlePointerSelectionEnd);
     };
   }, [quoteModalOpen]);
 
@@ -420,7 +507,8 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
         setShowReportModal(false);
         setShowPdfModal(false);
         setQuoteModalOpen(false);
-        setSelectedQuote('');
+        setSavedQuote(null);
+        setActiveQuote('');
       } else if (e.key === ' ' && autoScrollActive) {
         e.preventDefault();
         setAutoScrollActive(false);
@@ -1188,6 +1276,7 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
 
                   {/* Story Body Content — Natural left-aligned measure, tied line-height & paragraph gap */}
                   <div
+                    ref={proseContainerRef}
                     style={{
                       fontSize: `${fontSize}px`,
                       lineHeight,
@@ -2180,24 +2269,81 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
         </Suspense>
       )}
 
-      {/* Floating Quote Selection Pill */}
-      {selectedQuote && !quoteModalOpen && (
-        <div className="fixed bottom-24 lg:bottom-8 left-1/2 -translate-x-1/2 z-50 flex items-center gap-1.5 px-2.5 py-2 rounded-full bg-[#0b111e]/95 border border-amber-500/40 shadow-2xl backdrop-blur-xl">
+      {/* Floating Quote Selection Pill — docked cleanly above bottom bar on mobile */}
+      {activeQuote && !quoteModalOpen && (
+        <div
+          data-quote-toolbar="true"
+          onMouseDown={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+          }}
+          onPointerDown={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+          }}
+          className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:bottom-8 left-1/2 -translate-x-1/2 z-[60] flex items-center gap-1.5 px-2.5 py-2 rounded-full bg-[#0b111e]/95 border border-amber-500/45 shadow-2xl backdrop-blur-xl max-w-[calc(100vw-1.5rem)]"
+        >
           <button
             type="button"
-            onClick={() => {
-              navigator.clipboard.writeText(`"${selectedQuote}" — ${story.title}`);
-              addToast('Quote copied.', 'success');
-              setSelectedQuote('');
+            onMouseDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
             }}
-            className="min-h-[34px] px-3 rounded-full text-xs font-medium text-slate-200 hover:bg-slate-800 cursor-pointer"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+            }}
+            onClick={async (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              const quoteText = activeQuote;
+              const cleanUrl = `${SITE_URL}/read/${encodeURIComponent(story.id)}`;
+              try {
+                await copyTextWithFallback(
+                  `"${quoteText}"\n— ${story.author}, ${story.title}\n${cleanUrl}`
+                );
+                addToast('Quote copied', 'success');
+              } catch (err) {
+                console.error('Failed to copy quote from selection toolbar:', err);
+                addToast('Could not copy quote.', 'error');
+              } finally {
+                setActiveQuote('');
+                window.getSelection()?.removeAllRanges();
+              }
+            }}
+            className="min-h-[36px] px-3.5 rounded-full text-xs font-medium text-slate-100 hover:bg-slate-800 whitespace-nowrap transition-colors cursor-pointer"
           >
             Copy Quote
           </button>
           <button
             type="button"
-            onClick={() => setQuoteModalOpen(true)}
-            className="min-h-[34px] px-3.5 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold cursor-pointer"
+            onMouseDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+            }}
+            onPointerDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+            }}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              const cleanHandle = authorUser?.username
+                ? `@${authorUser.username.replace(/^@/, '')}`
+                : undefined;
+              const snapshot: SavedQuoteSnapshot = {
+                text: activeQuote,
+                storyTitle: story.title,
+                authorName: story.author,
+                authorHandle: cleanHandle,
+                url: `${SITE_URL}/read/${encodeURIComponent(story.id)}`,
+              };
+              setSavedQuote(snapshot);
+              setQuoteModalOpen(true);
+              setActiveQuote('');
+              window.getSelection()?.removeAllRanges();
+            }}
+            className="min-h-[36px] px-4 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer"
           >
             Share Card
           </button>
@@ -2232,14 +2378,16 @@ export const StoryReaderPage: React.FC<StoryReaderPageProps> = ({
 
       {/* Branded Quote Share Card Modal */}
       <QuoteShareModal
-        isOpen={quoteModalOpen}
-        quote={selectedQuote}
-        storyTitle={story.title}
-        author={story.author}
-        storyUrl={`${window.location.origin}/#read:${story.id}`}
+        isOpen={quoteModalOpen && Boolean(savedQuote)}
+        quote={savedQuote?.text || ''}
+        storyTitle={savedQuote?.storyTitle || story.title}
+        author={savedQuote?.authorName || story.author}
+        authorHandle={savedQuote?.authorHandle}
+        storyUrl={savedQuote?.url || `${SITE_URL}/read/${encodeURIComponent(story.id)}`}
         onClose={() => {
           setQuoteModalOpen(false);
-          setSelectedQuote('');
+          setSavedQuote(null);
+          setActiveQuote('');
         }}
       />
     </div>

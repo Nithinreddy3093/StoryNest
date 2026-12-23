@@ -24,10 +24,26 @@ export const StoryCard: React.FC<StoryCardProps> = ({ story, onSelectStory }) =>
     return num.toString();
   };
 
-  const handleAuthorClick = (e: React.MouseEvent) => {
+  const storyHref = `/read/${encodeURIComponent(story.id)}`;
+  const authorHref = `/author/${encodeURIComponent(story.authorId || story.author)}`;
+
+  const handleCardLinkClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
+      return;
+    }
+    e.preventDefault();
+    onSelectStory(story.id);
+  };
+
+  const handleAuthorClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     e.stopPropagation();
-    const target = story.authorId ? `#user:${story.authorId}` : `#author:${encodeURIComponent(story.author)}`;
-    window.location.hash = target;
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
+      return;
+    }
+    e.preventDefault();
+    window.history.pushState(null, '', authorHref);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   return (
@@ -39,7 +55,11 @@ export const StoryCard: React.FC<StoryCardProps> = ({ story, onSelectStory }) =>
       onClick={() => onSelectStory(story.id)}
     >
       {/* Cover Image Container with Authentic 3:4 Book Ratio */}
-      <div className="relative aspect-[3/4] w-full overflow-hidden bg-gradient-to-br from-slate-900 to-slate-950">
+      <a
+        href={storyHref}
+        onClick={handleCardLinkClick}
+        className="relative aspect-[3/4] w-full overflow-hidden bg-gradient-to-br from-slate-900 to-slate-950 block"
+      >
         {/* Primary Story Cover Image */}
         <img
           src={story.coverImage}
@@ -71,26 +91,28 @@ export const StoryCard: React.FC<StoryCardProps> = ({ story, onSelectStory }) =>
             </div>
           ) : null}
         </div>
-      </div>
+      </a>
 
       {/* Story Metadata Details */}
       <div className="p-3 sm:p-4 flex flex-col flex-1 justify-between gap-2.5">
         <div className="space-y-1">
           <h3 className="font-serif-heading text-sm sm:text-base font-semibold text-slate-100 group-hover:text-amber-300 transition-colors line-clamp-2 leading-snug">
-            {story.title}
+            <a href={storyHref} onClick={handleCardLinkClick}>
+              {story.title}
+            </a>
           </h3>
 
           {/* Author attribution */}
           <div className="flex items-center gap-1 text-xs text-slate-400">
             <span className="shrink-0">By</span>
-            <button
-              type="button"
+            <a
+              href={authorHref}
               onClick={handleAuthorClick}
               className="text-amber-400 hover:text-amber-300 hover:underline font-medium truncate text-left text-xs py-0.5"
               title={`View ${story.author}'s Profile`}
             >
               {story.author}
-            </button>
+            </a>
           </div>
 
           {/* Clean unboxed genre & read-time metadata */}

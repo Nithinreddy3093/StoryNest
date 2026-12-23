@@ -1,12 +1,16 @@
 import React from 'react';
 import { StoryNestLogo } from './StoryNestLogo';
 import { Heart, Sparkles, Instagram, Mail, MapPin } from 'lucide-react';
+import { handleSpaLinkClick } from '../utils/routing';
 
 interface FooterProps {
   navigate: (route: string) => void;
 }
 
 export const Footer: React.FC<FooterProps> = ({ navigate }) => {
+  const linkClass = 'hover:text-amber-300 transition-colors';
+  const legalClass = 'hover:text-slate-300 py-1 cursor-pointer';
+
   return (
     <footer className="bg-[#05080f]/85 backdrop-blur-xl border-t border-amber-500/10 text-slate-400 text-sm sm:text-xs">
       {/* Thank you banner with sparkles */}
@@ -26,9 +30,14 @@ export const Footer: React.FC<FooterProps> = ({ navigate }) => {
         <div className="grid grid-cols-1 md:grid-cols-4 gap-8 lg:gap-12">
           {/* Brand Column */}
           <div className="space-y-4 md:col-span-1">
-            <div onClick={() => navigate('home')} className="cursor-pointer inline-block">
+            <a
+              href="/"
+              onClick={(e) => handleSpaLinkClick(e, '/', navigate)}
+              className="cursor-pointer inline-block"
+              aria-label="StoryNest Home"
+            >
               <StoryNestLogo size="md" />
-            </div>
+            </a>
             <p className="text-sm sm:text-xs text-slate-400 leading-relaxed max-w-sm">
               A home for stories that touch hearts, inspire minds, and stay with you forever. Read, feel, and publish stories without boundaries.
             </p>
@@ -61,34 +70,39 @@ export const Footer: React.FC<FooterProps> = ({ navigate }) => {
             </h4>
             <ul className="space-y-2.5">
               <li>
-                <button onClick={() => navigate('home')} className="hover:text-amber-300 transition-colors">
+                <a href="/" onClick={(e) => handleSpaLinkClick(e, '/', navigate)} className={linkClass}>
                   Home
-                </button>
+                </a>
               </li>
               <li>
-                <button onClick={() => navigate('stories')} className="hover:text-amber-300 transition-colors">
+                <a href="/stories" onClick={(e) => handleSpaLinkClick(e, '/stories', navigate)} className={linkClass}>
                   All Stories
-                </button>
+                </a>
               </li>
               <li>
-                <button onClick={() => navigate('genres')} className="hover:text-amber-300 transition-colors">
+                <a href="/series" onClick={(e) => handleSpaLinkClick(e, '/series', navigate)} className={linkClass}>
+                  Story Series
+                </a>
+              </li>
+              <li>
+                <a href="/genres" onClick={(e) => handleSpaLinkClick(e, '/genres', navigate)} className={linkClass}>
                   Explore Genres
-                </button>
+                </a>
               </li>
               <li>
-                <button onClick={() => navigate('top-reads')} className="hover:text-amber-300 transition-colors">
+                <a href="/top-reads" onClick={(e) => handleSpaLinkClick(e, '/top-reads', navigate)} className={linkClass}>
                   Top Reads
-                </button>
+                </a>
               </li>
               <li>
-                <button onClick={() => navigate('library')} className="hover:text-amber-300 transition-colors">
+                <a href="/library" onClick={(e) => handleSpaLinkClick(e, '/library', navigate)} className={linkClass}>
                   My Library
-                </button>
+                </a>
               </li>
               <li>
-                <button onClick={() => navigate('upload')} className="hover:text-amber-300 transition-colors">
+                <a href="/write" onClick={(e) => handleSpaLinkClick(e, '/write', navigate)} className={linkClass}>
                   Publish a Story
-                </button>
+                </a>
               </li>
             </ul>
           </div>
@@ -100,29 +114,29 @@ export const Footer: React.FC<FooterProps> = ({ navigate }) => {
             </h4>
             <ul className="space-y-2.5">
               <li>
-                <button onClick={() => navigate('stories:Romance')} className="hover:text-amber-300 transition-colors">
+                <a href="/stories?genre=Romance" onClick={(e) => handleSpaLinkClick(e, '/stories?genre=Romance', navigate)} className={linkClass}>
                   Romance
-                </button>
+                </a>
               </li>
               <li>
-                <button onClick={() => navigate('stories:Drama')} className="hover:text-amber-300 transition-colors">
+                <a href="/stories?genre=Drama" onClick={(e) => handleSpaLinkClick(e, '/stories?genre=Drama', navigate)} className={linkClass}>
                   Drama
-                </button>
+                </a>
               </li>
               <li>
-                <button onClick={() => navigate('stories:Emotional')} className="hover:text-amber-300 transition-colors">
+                <a href="/stories?genre=Emotional" onClick={(e) => handleSpaLinkClick(e, '/stories?genre=Emotional', navigate)} className={linkClass}>
                   Emotional
-                </button>
+                </a>
               </li>
               <li>
-                <button onClick={() => navigate("stories:90's Vibes")} className="hover:text-amber-300 transition-colors">
+                <a href="/stories?genre=90's%20Vibes" onClick={(e) => handleSpaLinkClick(e, "/stories?genre=90's%20Vibes", navigate)} className={linkClass}>
                   90's Vibes
-                </button>
+                </a>
               </li>
               <li>
-                <button onClick={() => navigate('stories:Tragedy')} className="hover:text-amber-300 transition-colors">
-                  Tragedy & Solitude
-                </button>
+                <a href="/stories?genre=Tragedy" onClick={(e) => handleSpaLinkClick(e, '/stories?genre=Tragedy', navigate)} className={linkClass}>
+                  Tragedy &amp; Solitude
+                </a>
               </li>
             </ul>
           </div>
@@ -135,7 +149,7 @@ export const Footer: React.FC<FooterProps> = ({ navigate }) => {
             <ul className="space-y-3">
               <li className="flex items-start gap-2.5">
                 <Mail className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                <a href="mailto:nithinofficial3093@gmail.com" className="hover:text-amber-300 transition-colors">
+                <a href="mailto:nithinofficial3093@gmail.com" className={linkClass}>
                   nithinofficial3093@gmail.com
                 </a>
               </li>
@@ -162,11 +176,11 @@ export const Footer: React.FC<FooterProps> = ({ navigate }) => {
         <div className="pt-8 mt-8 border-t border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500 text-center sm:text-left">
           <p>© {new Date().getFullYear()} StoryNest. All rights reserved. Stories that stay with you.</p>
           <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
-            <button onClick={() => navigate('about')} className="hover:text-slate-300 py-1 cursor-pointer">About</button>
-            <button onClick={() => navigate('guidelines')} className="hover:text-slate-300 py-1 cursor-pointer">Guidelines</button>
-            <button onClick={() => navigate('contact')} className="hover:text-slate-300 py-1 cursor-pointer">Contact & Help</button>
-            <button onClick={() => navigate('privacy')} className="hover:text-slate-300 py-1 cursor-pointer">Privacy Policy</button>
-            <button onClick={() => navigate('terms')} className="hover:text-slate-300 py-1 cursor-pointer">Terms of Service</button>
+            <a href="/about" onClick={(e) => handleSpaLinkClick(e, '/about', navigate)} className={legalClass}>About</a>
+            <a href="/guidelines" onClick={(e) => handleSpaLinkClick(e, '/guidelines', navigate)} className={legalClass}>Guidelines</a>
+            <a href="/contact" onClick={(e) => handleSpaLinkClick(e, '/contact', navigate)} className={legalClass}>Contact &amp; Help</a>
+            <a href="/privacy" onClick={(e) => handleSpaLinkClick(e, '/privacy', navigate)} className={legalClass}>Privacy Policy</a>
+            <a href="/terms" onClick={(e) => handleSpaLinkClick(e, '/terms', navigate)} className={legalClass}>Terms of Service</a>
           </div>
         </div>
       </div>

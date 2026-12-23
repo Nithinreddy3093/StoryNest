@@ -1198,7 +1198,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ navigate, subroute }) 
                       />
                     </div>
                     <span className="text-[11px] text-slate-500 mt-1 block truncate">
-                      Profile link: storynest.app/#profile/{username || 'username'}
+                      Profile link: {(import.meta.env.VITE_SITE_URL || 'https://my-story-nest.vercel.app').replace(/^https?:\/\//, '').replace(/\/+$/, '')}/author/{username || 'username'}
                     </span>
                   </div>
                 </div>

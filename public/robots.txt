@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /login
+Disallow: /signup
+Disallow: /write
+Disallow: /studio
+Disallow: /library
+
+Sitemap: https://my-story-nest.vercel.app/sitemap.xml

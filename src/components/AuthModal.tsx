@@ -171,7 +171,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({ navigate }) => {
     if (navigate) {
       navigate(route);
     } else {
-      window.location.hash = route;
+      const cleanPath = route.startsWith('/') ? route : `/${route}`;
+      window.history.pushState(null, '', cleanPath);
+      window.dispatchEvent(new PopStateEvent('popstate'));
     }
   };
 
