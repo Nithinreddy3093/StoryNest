@@ -156,7 +156,15 @@ service cloud.firestore {
              (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 100)) &&
              (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 500)) &&
              (!('seriesId' in data) || (data.seriesId is string && data.seriesId.size() <= 128)) &&
-             (!('seriesPart' in data) || (data.seriesPart is number));
+             (!('seriesPart' in data) || (data.seriesPart is number)) &&
+             (!('subtitle' in data) || (data.subtitle is string && data.subtitle.size() <= 300)) &&
+             (!('storyType' in data) || (data.storyType is string && data.storyType.size() <= 60)) &&
+             (!('completionStatus' in data) || (data.completionStatus is string && (data.completionStatus == 'completed' || data.completionStatus == 'ongoing'))) &&
+             (!('chaptersCount' in data) || (data.chaptersCount is number)) &&
+             (!('totalReadingMinutes' in data) || (data.totalReadingMinutes is number)) &&
+             (!('allowPdfDownload' in data) || (data.allowPdfDownload is bool)) &&
+             (!('pdfOnlyMode' in data) || (data.pdfOnlyMode is bool)) &&
+             (!('sourceFormat' in data) || (data.sourceFormat is string && data.sourceFormat.size() <= 20));
     }
 
     function isValidSeries(data) {

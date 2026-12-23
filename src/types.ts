@@ -54,6 +54,14 @@ export interface Story {
   rejectionReason?: string;
   seriesId?: string;
   seriesPart?: number;
+  subtitle?: string;
+  storyType?: 'Short Story' | 'Novel' | 'Series Episode' | 'Poem' | 'Essay / Blog';
+  completionStatus?: 'completed' | 'ongoing';
+  chaptersCount?: number;
+  totalReadingMinutes?: number;
+  allowPdfDownload?: boolean;
+  pdfOnlyMode?: boolean;
+  sourceFormat?: 'editor' | 'paste' | 'pdf' | 'docx' | 'md' | 'txt';
 }
 
 export type SeriesStatus = 'ongoing' | 'completed' | 'hiatus';

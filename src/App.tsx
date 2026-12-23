@@ -303,12 +303,22 @@ const AppContent: React.FC = () => {
           </ProtectedRoute>
         );
       case 'upload':
+      case 'studio/new':
         return (
           <ProtectedRoute
             navigate={navigate}
-            fallbackMessage="Please sign in to upload stories and publish your PDF manuscripts."
+            fallbackMessage="Please sign in to open the StoryNest Publishing Studio."
           >
-            <UploadStoryPage navigate={navigate} />
+            <UploadStoryPage navigate={navigate} initialSourceMode="choose" />
+          </ProtectedRoute>
+        );
+      case 'write':
+        return (
+          <ProtectedRoute
+            navigate={navigate}
+            fallbackMessage="Please sign in to start writing your story in StoryNest."
+          >
+            <UploadStoryPage navigate={navigate} initialSourceMode="editor" />
           </ProtectedRoute>
         );
       case 'profile':

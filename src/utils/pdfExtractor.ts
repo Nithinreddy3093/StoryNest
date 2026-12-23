@@ -1,67 +1,102 @@
 import * as pdfjsLib from 'pdfjs-dist';
 import { Chapter } from '../types';
 import { ensurePdfWorker } from './pdfWorkerInit';
+import {
+  PdfTextLine,
+  RawPdfPage,
+  ParsedManuscriptResult,
+  ParseOptions,
+  parsePdfPagesToChapters,
+  computeBodyFontSize,
+  countWords,
+  cleanTypographyArtifacts,
+  isSceneBreak,
+  isProseSubheading,
+  normalizeExtractedParagraphs,
+  isCoverOrMetadataPage,
+  formatCleanChapterTitle,
+} from './manuscriptParser';
 
 // Configure pdfjs worker
 ensurePdfWorker();
 
-export interface ExtractedPdfData {
-  fullText: string;
-  chapters: Chapter[];
+// Preserve existing named exports used by StoryReaderPage and other consumers
+export {
+  isSceneBreak,
+  isProseSubheading,
+  normalizeExtractedParagraphs,
+  isCoverOrMetadataPage,
+  formatCleanChapterTitle,
+};
+
+export interface RawPdfDocument {
+  pages: RawPdfPage[];
   pageCount: number;
   hasSelectableText: boolean;
-  rawPages: { pageNumber: number; text: string }[];
+  bodyFontSize: number;
   coverImageUrl?: string;
 }
 
+export interface ExtractedPdfData extends ParsedManuscriptResult {
+  pageCount: number;
+  hasSelectableText: boolean;
+  rawPages: RawPdfPage[];
+  bodyFontSize: number;
+  coverImageUrl?: string;
+}
+
+async function preparePdfInput(
+  input: File | Blob | ArrayBuffer | Uint8Array | string
+): Promise<{ data?: Uint8Array; url?: string }> {
+  if (typeof input === 'string') {
+    return { url: input };
+  }
+  if (input instanceof ArrayBuffer) {
+    if (input.byteLength === 0 || (input as any).detached) {
+      throw new Error('PDF ArrayBuffer is detached or empty.');
+    }
+    return { data: new Uint8Array(input.slice(0)) };
+  }
+  if (input instanceof Uint8Array) {
+    if (input.byteLength === 0 || input.buffer.byteLength === 0 || (input.buffer as any).detached) {
+      throw new Error('PDF Uint8Array buffer is detached or empty.');
+    }
+    return {
+      data: new Uint8Array(input.buffer.slice(input.byteOffset, input.byteOffset + input.byteLength)),
+    };
+  }
+  const buffer = await input.arrayBuffer();
+  return { data: new Uint8Array(buffer) };
+}
+
 /**
- * Renders a specific page of a PDF (default page 1) to a crisp image data URL
+ * Renders a specific page of a PDF (default page 1) to a crisp compressed image data URL
  * suitable for use as the story cover artwork.
  */
 export async function extractCoverImageFromPdf(
   input: File | Blob | ArrayBuffer | Uint8Array | string,
   pageNumber: number = 1,
-  targetWidth: number = 640
+  targetWidth: number = 900
 ): Promise<{ coverImageUrl: string; width: number; height: number } | null> {
   try {
-    let dataUint8: Uint8Array | undefined;
-    let url: string | undefined;
-
-    if (typeof input === 'string') {
-      url = input;
-    } else if (input instanceof ArrayBuffer) {
-      if (input.byteLength === 0 || (input as any).detached) return null;
-      dataUint8 = new Uint8Array(input.slice(0));
-    } else if (input instanceof Uint8Array) {
-      if (input.byteLength === 0 || input.buffer.byteLength === 0 || (input.buffer as any).detached) return null;
-      dataUint8 = new Uint8Array(input.buffer.slice(input.byteOffset, input.byteOffset + input.byteLength));
-    } else if (input instanceof Blob) {
-      const buffer = await input.arrayBuffer();
-      dataUint8 = new Uint8Array(buffer);
-    }
-
-    const loadingTask = pdfjsLib.getDocument(
-      dataUint8 ? { data: dataUint8 } : { url: url! }
-    );
-
+    const source = await preparePdfInput(input);
+    const loadingTask = pdfjsLib.getDocument(source.data ? { data: source.data } : { url: source.url! });
     const pdf = await loadingTask.promise;
     if (pdf.numPages < 1) return null;
 
     const targetPageNum = Math.min(Math.max(1, pageNumber), pdf.numPages);
     const page = await pdf.getPage(targetPageNum);
     const unscaledViewport = page.getViewport({ scale: 1 });
-    const scale = Math.max(1, targetWidth / unscaledViewport.width);
+    const scale = Math.max(1, Math.min(2.4, targetWidth / Math.max(1, unscaledViewport.width)));
     const viewport = page.getViewport({ scale });
 
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(viewport.width);
     canvas.height = Math.round(viewport.height);
     const canvasContext = canvas.getContext('2d', { alpha: false });
-
     if (!canvasContext) return null;
 
-    // Fill white background before drawing
-    canvasContext.fillStyle = '#ffffff';
+    canvasContext.fillStyle = '#070b14';
     canvasContext.fillRect(0, 0, canvas.width, canvas.height);
 
     await (page.render as any)({
@@ -70,8 +105,7 @@ export async function extractCoverImageFromPdf(
       canvas,
     }).promise;
 
-    const coverImageUrl = canvas.toDataURL('image/jpeg', 0.88);
-
+    const coverImageUrl = canvas.toDataURL('image/jpeg', 0.85);
     return {
       coverImageUrl,
       width: canvas.width,
@@ -83,480 +117,285 @@ export async function extractCoverImageFromPdf(
   }
 }
 
-/**
- * Parses a PDF file or ArrayBuffer, extracts text from all pages,
- * extracts page 1 as a candidate cover image,
- * and structures it into chapters with paragraph preservation.
- */
-export async function extractTextAndChaptersFromPdf(
-  input: File | Blob | ArrayBuffer | Uint8Array | string
-): Promise<ExtractedPdfData> {
-  let dataUint8: Uint8Array | undefined;
-  let url: string | undefined;
+interface PositionedGlyph {
+  str: string;
+  x: number;
+  y: number;
+  width: number;
+  fontSize: number;
+  fontName: string;
+  hasEOL?: boolean;
+}
 
-  if (typeof input === 'string') {
-    url = input;
-  } else if (input instanceof ArrayBuffer) {
-    if (input.byteLength === 0 || (input as any).detached) {
-      throw new Error('PDF ArrayBuffer is detached or empty.');
-    }
-    dataUint8 = new Uint8Array(input.slice(0));
-  } else if (input instanceof Uint8Array) {
-    if (input.byteLength === 0 || input.buffer.byteLength === 0 || (input.buffer as any).detached) {
-      throw new Error('PDF Uint8Array buffer is detached or empty.');
-    }
-    dataUint8 = new Uint8Array(input.buffer.slice(input.byteOffset, input.byteOffset + input.byteLength));
-  } else if (input instanceof Blob) {
-    const buffer = await input.arrayBuffer();
-    dataUint8 = new Uint8Array(buffer);
+/**
+ * Reconstructs ordered PdfTextLines from a pdf.js TextContent object using Y/X geometry.
+ */
+function buildGeometryLines(textContent: any): {
+  lines: PdfTextLine[];
+  medianLeading: number;
+  leftMargin: number;
+  maxLineWidth: number;
+} {
+  const styles = textContent.styles || {};
+  const glyphs: PositionedGlyph[] = [];
+
+  for (const raw of textContent.items as any[]) {
+    if (!raw || typeof raw.str !== 'string') continue;
+    const str = raw.str;
+    if (str.length === 0 && !raw.hasEOL) continue;
+
+    const tr = Array.isArray(raw.transform) ? raw.transform : [12, 0, 0, 12, 0, 0];
+    const scaleX = Math.hypot(tr[0] || 0, tr[1] || 0);
+    const scaleY = Math.hypot(tr[2] || 0, tr[3] || 0);
+    const fontSize = Math.max(
+      Number(raw.height) || 0,
+      scaleY || 0,
+      scaleX || 0,
+      0
+    ) || 12;
+
+    glyphs.push({
+      str,
+      x: Number(tr[4]) || 0,
+      y: Number(tr[5]) || 0,
+      width: Number(raw.width) || 0,
+      fontSize,
+      fontName: String(raw.fontName || ''),
+      hasEOL: Boolean(raw.hasEOL),
+    });
   }
 
-  const loadingTask = pdfjsLib.getDocument(
-    dataUint8 ? { data: dataUint8 } : { url: url! }
-  );
+  if (glyphs.length === 0) {
+    return { lines: [], medianLeading: 14, leftMargin: 0, maxLineWidth: 0 };
+  }
 
+  // Group glyphs by baseline Y (tolerance proportional to font size)
+  const sortedByY = [...glyphs].sort((a, b) => b.y - a.y || a.x - b.x);
+  const buckets: { y: number; avgFont: number; items: PositionedGlyph[] }[] = [];
+
+  for (const g of sortedByY) {
+    if (!g.str.trim() && g.str.length === 0) continue;
+    const tol = Math.max(3, Math.min(8, g.fontSize * 0.42));
+    const bucket = buckets.find((b) => Math.abs(b.y - g.y) <= tol);
+    if (bucket) {
+      bucket.items.push(g);
+      // Smooth baseline average
+      bucket.y = bucket.items.reduce((s, it) => s + it.y, 0) / bucket.items.length;
+    } else {
+      buckets.push({ y: g.y, avgFont: g.fontSize, items: [g] });
+    }
+  }
+
+  // Sort buckets top-to-bottom
+  buckets.sort((a, b) => b.y - a.y);
+
+  const lines: PdfTextLine[] = [];
+  let prevY: number | null = null;
+  const yDeltas: number[] = [];
+
+  for (const bucket of buckets) {
+    const items = bucket.items.sort((a, b) => a.x - b.x);
+    let text = '';
+    let maxFontSize = 0;
+    let boldChars = 0;
+    let totalChars = 0;
+    let prevEndX: number | null = null;
+
+    for (const it of items) {
+      if (it.str.length === 0) continue;
+
+      if (prevEndX !== null && text.length > 0) {
+        const gap = it.x - prevEndX;
+        const spaceThreshold = Math.max(1.2, it.fontSize * 0.14);
+        if (gap > spaceThreshold && !text.endsWith(' ') && !it.str.startsWith(' ')) {
+          text += ' ';
+        }
+      }
+
+      text += it.str;
+      prevEndX = it.x + (it.width > 0 ? it.width : it.str.length * it.fontSize * 0.45);
+
+      const cleanLen = it.str.trim().length;
+      if (cleanLen > 0) {
+        if (it.fontSize > maxFontSize) maxFontSize = it.fontSize;
+        totalChars += cleanLen;
+        const fontFamily = String(styles[it.fontName]?.fontFamily || '');
+        if (/bold|black|heavy|semibold|demi/i.test(`${it.fontName} ${fontFamily}`)) {
+          boldChars += cleanLen;
+        }
+      }
+    }
+
+    const cleaned = cleanTypographyArtifacts(text);
+    if (!cleaned) continue;
+
+    const gapBefore = prevY !== null ? Math.abs(prevY - bucket.y) : 0;
+    if (gapBefore > 4 && gapBefore < 90) {
+      yDeltas.push(gapBefore);
+    }
+
+    const firstX = items[0]?.x || 0;
+    const lastEndX = prevEndX || firstX;
+
+    lines.push({
+      text: cleaned,
+      y: bucket.y,
+      x: firstX,
+      width: Math.max(0, lastEndX - firstX),
+      fontSize: maxFontSize || bucket.avgFont || 12,
+      isBold: totalChars > 0 && boldChars / totalChars >= 0.6,
+      gapBefore,
+    });
+
+    prevY = bucket.y;
+  }
+
+  yDeltas.sort((a, b) => a - b);
+  const medianLeading = yDeltas.length > 0 ? yDeltas[Math.floor(yDeltas.length / 2)] : 14;
+
+  // Estimate left margin using 20th percentile of X coordinates of non-trivial lines
+  const xs = lines
+    .filter((l) => countWords(l.text) >= 4)
+    .map((l) => Math.round(l.x))
+    .sort((a, b) => a - b);
+  const leftMargin = xs.length > 0 ? xs[Math.floor(xs.length * 0.2)] : lines[0]?.x || 0;
+  const maxLineWidth = lines.reduce((m, l) => Math.max(m, l.width || 0), 0);
+
+  return { lines, medianLeading, leftMargin, maxLineWidth };
+}
+
+/**
+ * Extracts raw geometry-aware PDF pages + Page 1 cover preview with progress updates.
+ * Caching this object lets the Publishing Studio re-parse instantly with different settings!
+ */
+export async function extractRawPdfDocument(
+  input: File | Blob | ArrayBuffer | Uint8Array | string,
+  onProgress?: (pageNum: number, totalPages: number) => void
+): Promise<RawPdfDocument> {
+  const source = await preparePdfInput(input);
+  const loadingTask = pdfjsLib.getDocument(source.data ? { data: source.data } : { url: source.url! });
   const pdf = await loadingTask.promise;
   const numPages = pdf.numPages;
 
-  // Extract Page 1 as cover artwork
-  let extractedCoverImageUrl: string | undefined = undefined;
+  // Auto-generate Page 1 cover suggestion (~900px wide)
+  let coverImageUrl: string | undefined;
   try {
     const page1 = await pdf.getPage(1);
     const unscaledViewport = page1.getViewport({ scale: 1 });
-    const scale = Math.max(1, 640 / unscaledViewport.width);
+    const scale = Math.max(1, Math.min(2.4, 900 / Math.max(1, unscaledViewport.width)));
     const viewport = page1.getViewport({ scale });
-
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(viewport.width);
     canvas.height = Math.round(viewport.height);
-    const canvasContext = canvas.getContext('2d', { alpha: false });
-    if (canvasContext) {
-      canvasContext.fillStyle = '#ffffff';
-      canvasContext.fillRect(0, 0, canvas.width, canvas.height);
-      await (page1.render as any)({
-        canvasContext,
-        viewport,
-        canvas,
-      }).promise;
-      extractedCoverImageUrl = canvas.toDataURL('image/jpeg', 0.88);
+    const ctx = canvas.getContext('2d', { alpha: false });
+    if (ctx) {
+      ctx.fillStyle = '#070b14';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      await (page1.render as any)({ canvasContext: ctx, viewport, canvas }).promise;
+      coverImageUrl = canvas.toDataURL('image/jpeg', 0.85);
     }
   } catch (coverErr) {
     console.warn('Could not render cover preview from PDF page 1:', coverErr);
   }
 
-  const rawPages: { pageNumber: number; text: string }[] = [];
-  let combinedText = '';
+  const pages: RawPdfPage[] = [];
+  let totalChars = 0;
 
+  // ALWAYS scan every single page (1..pdf.numPages) — never stop early!
   for (let pageNum = 1; pageNum <= numPages; pageNum++) {
-    const page = await pdf.getPage(pageNum);
-    const textContent = await page.getTextContent();
+    onProgress?.(pageNum, numPages);
+    try {
+      const page = await pdf.getPage(pageNum);
+      const textContent = await page.getTextContent();
+      const { lines, medianLeading, leftMargin, maxLineWidth } = buildGeometryLines(textContent);
+      const joinedText = lines.map((l) => l.text).join('\n').trim();
+      const wordCount = countWords(joinedText);
+      totalChars += joinedText.length;
 
-    // Compute median line leading on this page so generously-spaced PDFs don't emit \n\n on every line wrap
-    const items = (textContent.items as any[]).filter((it) => it && typeof it.str === 'string' && it.str.length > 0);
-    const yDeltas: number[] = [];
-    for (let i = 1; i < items.length; i++) {
-      const dy = Math.abs(items[i].transform[5] - items[i - 1].transform[5]);
-      if (dy > 4 && dy < 80) {
-        yDeltas.push(dy);
-      }
-    }
-    yDeltas.sort((a, b) => a - b);
-    const medianLeading = yDeltas.length > 0 ? yDeltas[Math.floor(yDeltas.length / 2)] : 14;
-    const paragraphGapThreshold = Math.max(medianLeading * 1.38, medianLeading + 5);
-
-    let pageText = '';
-    let lastY: number | null = null;
-
-    for (const item of items) {
-      if (lastY !== null && Math.abs(item.transform[5] - lastY) > Math.max(4, medianLeading * 0.45)) {
-        const dy = Math.abs(item.transform[5] - lastY);
-        if (dy > paragraphGapThreshold) {
-          pageText += '\n\n';
-        } else {
-          pageText += '\n';
-        }
-      } else if (pageText.length > 0 && !pageText.endsWith('\n') && !pageText.endsWith(' ')) {
-        pageText += ' ';
-      }
-
-      pageText += item.str;
-      lastY = item.transform[5];
-    }
-
-    const cleanPageText = cleanExtractedPageText(pageText);
-    rawPages.push({
-      pageNumber: pageNum,
-      text: cleanPageText,
-    });
-
-    if (cleanPageText.trim().length > 0) {
-      combinedText += (combinedText ? '\n\n' : '') + cleanPageText;
+      pages.push({
+        pageNumber: pageNum,
+        lines,
+        text: joinedText,
+        wordCount,
+        isEmpty: wordCount === 0 && lines.length === 0,
+        isImageOnly: wordCount === 0,
+        medianLeading,
+        leftMargin,
+        maxLineWidth,
+      });
+    } catch (pageErr) {
+      console.warn(`Warning reading PDF page ${pageNum}:`, pageErr);
+      pages.push({
+        pageNumber: pageNum,
+        lines: [],
+        text: '',
+        wordCount: 0,
+        isEmpty: true,
+        isImageOnly: true,
+        medianLeading: 14,
+        leftMargin: 0,
+      });
     }
   }
 
-  const hasSelectableText = combinedText.trim().length > 40;
-
-  if (!hasSelectableText) {
-    return {
-      fullText: '',
-      chapters: [
-        {
-          id: 'ch-1',
-          chapterNumber: 1,
-          chapterTitle: 'Uploaded PDF Document',
-          content: 'This PDF does not contain selectable text (it may be a scanned or image-based document). Please use the "Open in PDF E-Reader" option on the left to read the full original document.',
-          readTime: '1 min read',
-        },
-      ],
-      pageCount: numPages,
-      hasSelectableText: false,
-      rawPages,
-      coverImageUrl: extractedCoverImageUrl,
-    };
-  }
-
-  // Parse chapters from extracted text
-  const detectedChapters = detectChaptersFromText(rawPages, combinedText);
+  const bodyFontSize = computeBodyFontSize(pages);
+  const hasSelectableText = totalChars > 30;
 
   return {
-    fullText: combinedText,
-    chapters: detectedChapters,
+    pages,
     pageCount: numPages,
-    hasSelectableText: true,
-    rawPages,
-    coverImageUrl: extractedCoverImageUrl,
+    hasSelectableText,
+    bodyFontSize,
+    coverImageUrl,
   };
 }
 
 /**
- * Removes header/footer noise and multiple trailing spaces
+ * Full high-level helper: scans every PDF page, extracts Page 1 cover, and runs smart chapter detection.
  */
-function cleanExtractedPageText(text: string): string {
-  const cleaned = text
-    .split('\n')
-    .map((line) => line.replace(/[ \t]+/g, ' ').trim())
-    // Filter out common header/footer line patterns like lone page numbers or "Page 1 of 5"
-    .filter((line) => {
-      if (/^page\s+\d+(\s+of\s+\d+)?$/i.test(line)) return false;
-      if (/^\d{1,4}$/.test(line)) return false; // Single isolated page number
-      if (/^[—–-]\s*\d{1,4}\s*[—–-]$/.test(line)) return false;
-      return true;
-    })
-    .join('\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
+export async function extractTextAndChaptersFromPdf(
+  input: File | Blob | ArrayBuffer | Uint8Array | string,
+  options?: ParseOptions,
+  onProgress?: (pageNum: number, totalPages: number) => void
+): Promise<ExtractedPdfData> {
+  const rawDoc = await extractRawPdfDocument(input, onProgress);
 
-  return normalizeExtractedParagraphs(cleaned);
-}
-
-/**
- * Detects ornamental scene dividers such as "***", "* * *", or "---".
- */
-export function isSceneBreak(text: string): boolean {
-  const trimmed = (text || '').trim();
-  if (!trimmed || trimmed.length > 24) return false;
-  return /^([*•◆❖—–\-~]\s*){2,}$/.test(trimmed);
-}
-
-/**
- * Detects short standalone subheadings (e.g., "I. The Playground Boy",
- * "II. Unspoken Words", "Chapter 2", "Part I", "Prologue", "Epilogue").
- */
-export function isProseSubheading(text: string): boolean {
-  const trimmed = (text || '').trim();
-  if (!trimmed || trimmed.length > 80 || trimmed.includes('\n')) return false;
-  if (isSceneBreak(trimmed)) return false;
-
-  // Explicit structural headings
-  if (/^(chapter|part|act|episode|ep\.?|prologue|epilogue|interlude|section|scene)\b(\s+([IVXLCDM]+|\d+|[A-Za-z]+))?([:\-—–.\s].*)?$/i.test(trimmed)) {
-    return !/[.!?,;]$/.test(trimmed) || trimmed.length < 52;
-  }
-
-  // Roman numeral headings like "I. The Playground Boy", "IV. Rain", "II — Departure"
-  if (/^[IVXLCDM]{1,5}\s*[.\-—–:]\s*[A-Z"“'‘].{1,68}$/.test(trimmed)) {
-    return !/[.!?]$/.test(trimmed);
-  }
-
-  // Short numbered section titles like "1. The First Bell" (avoid matching full list sentences)
-  if (/^\d{1,2}\.\s+[A-Z][^.!?]{2,48}$/.test(trimmed)) {
-    const words = trimmed.split(/\s+/);
-    return words.length <= 8;
-  }
-
-  // Short ALL-CAPS titles (at least 2 letters, no trailing period)
-  if (
-    trimmed.length >= 3 &&
-    trimmed.length <= 48 &&
-    !/[.,;!?]$/.test(trimmed) &&
-    /[A-Z]{2,}/.test(trimmed) &&
-    trimmed === trimmed.toUpperCase() &&
-    !/^\d+$/.test(trimmed)
-  ) {
-    return true;
-  }
-
-  return false;
-}
-
-const endsWithTerminalPunctuation = (text: string): boolean => {
-  return /[.!?…]["'”’)\]]*$|[:—–]$/.test(text.trim());
-};
-
-const startsNewParagraphBlock = (text: string): boolean => {
-  const trimmed = text.trim();
-  if (!trimmed) return false;
-  if (isProseSubheading(trimmed) || isSceneBreak(trimmed)) return true;
-  if (/^["“'‘—–]/.test(trimmed)) return true;
-  if (/^([•●◦▪*]|\d+[.)])\s+/.test(trimmed)) return true;
-  return false;
-};
-
-/**
- * Joins broken PDF line wraps into true cohesive paragraphs (both single-newline
- * wraps and double-newline fragments caused by PDF line spacing), while preserving
- * intentional paragraph breaks, dialogue turns, scene breaks, and standalone subheadings.
- */
-export function normalizeExtractedParagraphs(text: string): string {
-  if (!text) return '';
-  const rawBlocks = text
-    .replace(/\r\n/g, '\n')
-    .replace(/[ \t]+/g, ' ')
-    .split(/\n{2,}/);
-
-  // Pass 1: merge single-\n wrapped lines inside each block
-  const pass1Blocks: string[] = [];
-
-  for (const rawBlock of rawBlocks) {
-    const lines = rawBlock
-      .split('\n')
-      .map((l) => l.trim())
-      .filter(Boolean);
-
-    if (lines.length === 0) continue;
-
-    let current = lines[0];
-    for (let i = 1; i < lines.length; i++) {
-      const next = lines[i];
-      const currentIsHeading = isProseSubheading(current) || isSceneBreak(current);
-      const nextIsHeading = isProseSubheading(next) || isSceneBreak(next);
-      const prevEndsSentence = endsWithTerminalPunctuation(current);
-      const nextStartsDialogue = /^["“'‘—–]/.test(next);
-      const nextStartsBullet = /^([•●◦▪*]|\d+[.)])\s+/.test(next);
-      const currentEndsHyphen = /[A-Za-z]-$/.test(current) && /^[a-z]/.test(next);
-
-      if (currentEndsHyphen) {
-        current = current.slice(0, -1) + next;
-      } else if (currentIsHeading || nextIsHeading || nextStartsBullet) {
-        pass1Blocks.push(current.trim());
-        current = next;
-      } else if (prevEndsSentence && (nextStartsDialogue || current.length < 62)) {
-        pass1Blocks.push(current.trim());
-        current = next;
-      } else if (!prevEndsSentence) {
-        // Mid-sentence line wrap — always rejoin
-        current = `${current} ${next}`;
-      } else {
-        current = `${current} ${next}`;
-      }
-    }
-    pass1Blocks.push(current.trim());
-  }
-
-  // Pass 2: rescue legacy chapters where PDF line spacing emitted \n\n between mid-sentence fragments
-  const mergedBlocks: string[] = [];
-  for (const block of pass1Blocks) {
-    const trimmed = block.replace(/\s{2,}/g, ' ').trim();
-    if (!trimmed) continue;
-
-    if (mergedBlocks.length === 0) {
-      mergedBlocks.push(trimmed);
-      continue;
-    }
-
-    const prev = mergedBlocks[mergedBlocks.length - 1];
-    const prevIsHeading = isProseSubheading(prev) || isSceneBreak(prev);
-    const currStartsNew = startsNewParagraphBlock(trimmed);
-    const prevEndsHyphen = /[A-Za-z]-$/.test(prev) && /^[a-z]/.test(trimmed);
-    const prevEndsSentence = endsWithTerminalPunctuation(prev);
-    const currStartsLowercase = /^[a-z,;:.!?)\]]/.test(trimmed);
-
-    if (prevEndsHyphen && !prevIsHeading && !currStartsNew) {
-      mergedBlocks[mergedBlocks.length - 1] = prev.slice(0, -1) + trimmed;
-    } else if (!prevIsHeading && !currStartsNew && (!prevEndsSentence || currStartsLowercase)) {
-      mergedBlocks[mergedBlocks.length - 1] = `${prev} ${trimmed}`;
-    } else {
-      mergedBlocks.push(trimmed);
-    }
-  }
-
-  return mergedBlocks
-    .map((b) => b.replace(/\s{2,}/g, ' ').trim())
-    .filter(Boolean)
-    .join('\n\n')
-    .trim();
-}
-
-/**
- * Detects whether an early page/chapter looks purely like a cover, title, or metadata page
- * (e.g., title + "written by ..." + read time / copyright / short blurb).
- */
-export function isCoverOrMetadataPage(text: string, pageIndexZeroBased: number): boolean {
-  if (pageIndexZeroBased > 1) return false;
-  const trimmed = (text || '').trim();
-  if (!trimmed) return true;
-
-  const words = trimmed.split(/\s+/).filter(Boolean);
-  const lower = trimmed.toLowerCase();
-
-  const metadataHits = [
-    /\bwritten by\b/.test(lower),
-    /\bby\s+[a-z][a-z\s.]{2,30}$/m.test(lower),
-    /\ball rights reserved\b/.test(lower),
-    /\bcopyright\b/.test(lower),
-    /\ba\s+\d+[- ]minute read\b/.test(lower),
-    /\bstorynest\b/.test(lower),
-    /\bepisode\s+\d+\b/.test(lower) && words.length < 40,
-    /\bcover\b/.test(lower) && words.length < 40,
-    /\btable of contents\b/.test(lower),
-  ].filter(Boolean).length;
-
-  // Very short cover/title page (under 45 words) on page 1
-  if (pageIndexZeroBased === 0 && words.length < 45) return true;
-  // Short metadata page with explicit cues
-  if (words.length < 110 && metadataHits >= 2) return true;
-  if (pageIndexZeroBased === 0 && words.length < 95 && metadataHits >= 1) return true;
-
-  return false;
-}
-
-/**
- * Converts legacy/raw headings like "Section 2 (Page 3)" into clean reader-friendly titles
- * such as "Chapter 2".
- */
-export function formatCleanChapterTitle(title: string | undefined, index: number): string {
-  const raw = (title || '').trim();
-  if (!raw) return `Chapter ${index + 1}`;
-  // Strip noisy "(Page X)" or "(Pages X-Y)" suffixes
-  const withoutPageSuffix = raw.replace(/\s*\(pages?\s+\d+(?:\s*[-–]\s*\d+)?\)\s*$/i, '').trim();
-  // Upgrade generic "Section N" into "Chapter N"
-  const sectionMatch = withoutPageSuffix.match(/^section\s+(\d+)$/i);
-  if (sectionMatch) {
-    return `Chapter ${index + 1}`;
-  }
-  return withoutPageSuffix || `Chapter ${index + 1}`;
-}
-
-/**
- * Identifies chapter breaks in the document
- */
-function detectChaptersFromText(
-  pages: { pageNumber: number; text: string }[],
-  fullText: string
-): Chapter[] {
-  // Drop pure cover/metadata pages when real body pages follow
-  const contentPages = pages.filter((p, idx) => !isCoverOrMetadataPage(p.text, idx));
-  const usablePages = contentPages.length > 0 ? contentPages : pages;
-  const usableFullText = usablePages.map((p) => p.text).filter(Boolean).join('\n\n') || fullText;
-
-  // Regex to match chapter headings
-  const chapterPattern = /(?:^|\n\n)(Chapter\s+(?:\d+|[IVXLCDM]+|[A-Za-z]+)[^\n]*|Act\s+[IVXLCDM\d]+[^\n]*|Part\s+(?:\d+|[IVXLCDM]+|[A-Za-z]+)[^\n]*|Prologue|Epilogue)/gi;
-
-  const matches: { title: string; index: number }[] = [];
-  let match;
-
-  while ((match = chapterPattern.exec(usableFullText)) !== null) {
-    matches.push({
-      title: match[1].trim(),
-      index: match.index,
-    });
-  }
-
-  // If we found at least 2 distinct chapter headings with good distribution
-  if (matches.length >= 2) {
-    const chapters: Chapter[] = [];
-    for (let i = 0; i < matches.length; i++) {
-      const current = matches[i];
-      const nextIndex = i < matches.length - 1 ? matches[i + 1].index : usableFullText.length;
-      let chapterContent = usableFullText.slice(current.index, nextIndex).trim();
-
-      // Remove the chapter heading from content start if repeated
-      chapterContent = chapterContent
-        .replace(new RegExp(`^${escapeRegex(current.title)}\\s*`, 'i'), '')
-        .trim();
-
-      chapterContent = normalizeExtractedParagraphs(chapterContent);
-
-      if (!chapterContent) {
-        chapterContent = 'End of chapter.';
-      }
-
-      const wordCount = chapterContent.split(/\s+/).filter(Boolean).length;
-      const readMinutes = Math.max(1, Math.ceil(wordCount / 200));
-
-      chapters.push({
-        id: `ch-${i + 1}`,
-        chapterNumber: i + 1,
-        chapterTitle: formatCleanChapterTitle(current.title, i),
-        content: chapterContent,
-        wordCount,
-        readTime: `${readMinutes} min read`,
-      });
-    }
-
-    if (chapters.length > 0 && chapters.some((c) => c.content.length > 50)) {
-      return chapters;
-    }
-  }
-
-  // If no explicit chapter headings found, split by pages or logical segments
-  if (usablePages.length > 1) {
-    const chapters: Chapter[] = [];
-    const pagesPerChapter = usablePages.length > 10 ? Math.ceil(usablePages.length / 5) : 1;
-
-    for (let i = 0; i < usablePages.length; i += pagesPerChapter) {
-      const chunk = usablePages.slice(i, i + pagesPerChapter);
-      const chunkText = normalizeExtractedParagraphs(
-        chunk.map((p) => p.text).filter(Boolean).join('\n\n')
-      );
-
-      if (chunkText.trim().length === 0) continue;
-
-      const wordCount = chunkText.split(/\s+/).filter(Boolean).length;
-      const readMinutes = Math.max(1, Math.ceil(wordCount / 200));
-      const nextNum = chapters.length + 1;
-
-      chapters.push({
-        id: `ch-${nextNum}`,
-        chapterNumber: nextNum,
-        chapterTitle: `Chapter ${nextNum}`,
-        content: chunkText,
-        wordCount,
-        readTime: `${readMinutes} min read`,
-      });
-    }
-
-    if (chapters.length > 0) {
-      return chapters;
-    }
-  }
-
-  // Single continuous story
-  const cleanFull = normalizeExtractedParagraphs(usableFullText);
-  const wordCount = cleanFull.split(/\s+/).filter(Boolean).length;
-  const readMinutes = Math.max(1, Math.ceil(wordCount / 200));
-
-  return [
-    {
+  if (!rawDoc.hasSelectableText) {
+    const emptyChapter: Chapter = {
       id: 'ch-1',
       chapterNumber: 1,
-      chapterTitle: 'Chapter 1',
-      content: cleanFull,
-      wordCount,
-      readTime: `${readMinutes} min read`,
-    },
-  ];
-}
+      chapterTitle: options?.fallbackTitle || 'PDF Document',
+      content: '',
+      wordCount: 0,
+      readTime: '1 min read',
+    };
+    return {
+      chapters: [emptyChapter],
+      fullText: '',
+      summary: `Scanned ${rawDoc.pageCount} page${rawDoc.pageCount === 1 ? '' : 's'} · No selectable text detected (likely a scanned or image-only PDF). You can still publish it in PDF E-Reader mode.`,
+      detectedHeadings: 0,
+      usedFallbackSingle: true,
+      skippedCoverPages: rawDoc.pages.map((p) => p.pageNumber),
+      skippedFrontMatterPages: [],
+      strippedLinesCount: 0,
+      totalWords: 0,
+      totalReadMinutes: 1,
+      pageCount: rawDoc.pageCount,
+      hasSelectableText: false,
+      rawPages: rawDoc.pages,
+      bodyFontSize: rawDoc.bodyFontSize,
+      coverImageUrl: rawDoc.coverImageUrl,
+    };
+  }
 
-function escapeRegex(string: string) {
-  return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const parsed = parsePdfPagesToChapters(rawDoc.pages, options, rawDoc.bodyFontSize);
+
+  return {
+    ...parsed,
+    pageCount: rawDoc.pageCount,
+    hasSelectableText: true,
+    rawPages: rawDoc.pages,
+    bodyFontSize: rawDoc.bodyFontSize,
+    coverImageUrl: rawDoc.coverImageUrl,
+  };
 }

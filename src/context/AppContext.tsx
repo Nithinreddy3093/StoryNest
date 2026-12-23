@@ -2299,21 +2299,37 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         'https://images.unsplash.com/photo-1518199266791-5375a83190b7?q=80&w=1000&auto=format&fit=crop',
       pdfUrl: storyData.pdfUrl || '',
       pdfStoragePath: storyData.pdfStoragePath || '',
-      pdfFileName: storyData.pdfFileName || `${storyData.title || 'Story'}.pdf`,
-      pdfFileSize: storyData.pdfFileSize || '1.0 MB',
+      pdfFileName: storyData.pdfFileName || (storyData.pdfUrl ? `${storyData.title || 'Story'}.pdf` : undefined),
+      pdfFileSize: storyData.pdfFileSize || undefined,
       hasSelectableText: storyData.hasSelectableText !== undefined ? storyData.hasSelectableText : true,
       pageCount: storyData.pageCount || (storyData.chapters?.length || 1),
       extractedText: storyData.extractedText,
       language: storyData.language || 'English',
       createdAt: storyData.createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString(),
-      views: 0,
-      likes: 0,
+      views: typeof storyData.views === 'number' ? storyData.views : 0,
+      likes: typeof storyData.likes === 'number' ? storyData.likes : 0,
       status: storyData.status || 'published',
       visibility: storyData.visibility || 'public',
       rankingScore: 0,
       seriesId: storyData.seriesId || undefined,
       seriesPart: typeof storyData.seriesPart === 'number' ? storyData.seriesPart : undefined,
+      subtitle: storyData.subtitle || undefined,
+      storyType: storyData.storyType || undefined,
+      completionStatus: storyData.completionStatus || undefined,
+      chaptersCount:
+        typeof storyData.chaptersCount === 'number'
+          ? storyData.chaptersCount
+          : storyData.chapters?.length || 1,
+      totalReadingMinutes:
+        typeof storyData.totalReadingMinutes === 'number'
+          ? storyData.totalReadingMinutes
+          : undefined,
+      allowPdfDownload:
+        typeof storyData.allowPdfDownload === 'boolean' ? storyData.allowPdfDownload : true,
+      pdfOnlyMode:
+        typeof storyData.pdfOnlyMode === 'boolean' ? storyData.pdfOnlyMode : false,
+      sourceFormat: storyData.sourceFormat || undefined,
       chapters:
         storyData.chapters && storyData.chapters.length > 0
           ? storyData.chapters
@@ -2350,7 +2366,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return [newStory, ...prev];
     });
 
-    if (newStory.status === 'pending') {
+    if (newStory.status === 'draft') {
+      addToast('Draft saved to your Creator Studio.', 'success');
+    } else if (newStory.status === 'pending') {
       addToast('Your story has been submitted and is awaiting editorial review.', 'info');
     } else {
       addToast('Your story has been published successfully!', 'success');
