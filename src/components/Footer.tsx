@@ -8,20 +8,20 @@ interface FooterProps {
 }
 
 export const Footer: React.FC<FooterProps> = ({ navigate }) => {
-  const linkClass = 'hover:text-amber-300 transition-colors';
-  const legalClass = 'hover:text-slate-300 py-1 cursor-pointer';
+  const linkClass = 'hover:text-[#DFB07A] transition-colors';
+  const legalClass = 'hover:text-[#F4F0E8] py-1 cursor-pointer transition-colors';
 
   return (
-    <footer className="bg-[#05080f]/85 backdrop-blur-xl border-t border-amber-500/10 text-slate-400 text-sm sm:text-xs">
+    <footer className="bg-[#101116] border-t border-white/[0.08] text-[#A39E96] text-sm sm:text-xs">
       {/* Thank you banner with sparkles */}
-      <div className="border-b border-slate-800/60 py-6 text-center px-4 bg-gradient-to-r from-transparent via-amber-500/5 to-transparent">
-        <div className="flex items-center justify-center gap-2 text-slate-300 text-sm">
-          <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
+      <div className="border-b border-white/[0.06] py-6 text-center px-4">
+        <div className="flex items-center justify-center gap-2 text-[#A39E96] text-sm">
+          <Sparkles className="w-4 h-4 text-[#DFB07A] shrink-0" />
           <Heart className="w-4 h-4 text-rose-400 shrink-0 fill-rose-400" />
-          <span className="font-medium text-slate-200">
+          <span className="font-medium text-[#F4F0E8]">
             Thank you for being a part of StoryNest. Together, let's keep stories alive.
           </span>
-          <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
+          <Sparkles className="w-4 h-4 text-[#DFB07A] shrink-0" />
         </div>
       </div>
 
@@ -38,7 +38,7 @@ export const Footer: React.FC<FooterProps> = ({ navigate }) => {
             >
               <StoryNestLogo size="md" />
             </a>
-            <p className="text-sm sm:text-xs text-slate-400 leading-relaxed max-w-sm">
+            <p className="text-sm sm:text-xs text-[#A39E96] leading-relaxed max-w-sm">
               A home for stories that touch hearts, inspire minds, and stay with you forever. Read, feel, and publish stories without boundaries.
             </p>
             <div className="flex items-center gap-3 pt-1">
@@ -46,7 +46,7 @@ export const Footer: React.FC<FooterProps> = ({ navigate }) => {
                 href="https://www.instagram.com/nithinreddy3093/"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-10 h-10 sm:w-8 sm:h-8 rounded-full bg-slate-900 border border-slate-800 hover:border-amber-500/50 hover:text-amber-400 flex items-center justify-center transition-colors text-slate-300"
+                className="w-10 h-10 sm:w-8 sm:h-8 rounded-full bg-[#181920] border border-white/[0.08] hover:border-[#DFB07A]/45 hover:text-[#DFB07A] flex items-center justify-center transition-colors text-[#F4F0E8]"
                 aria-label="Instagram @nithinreddy3093"
                 title="Follow on Instagram @nithinreddy3093"
               >
@@ -54,7 +54,7 @@ export const Footer: React.FC<FooterProps> = ({ navigate }) => {
               </a>
               <a
                 href="mailto:nithinofficial3093@gmail.com"
-                className="w-10 h-10 sm:w-8 sm:h-8 rounded-full bg-slate-900 border border-slate-800 hover:border-amber-500/50 hover:text-amber-400 flex items-center justify-center transition-colors text-slate-300"
+                className="w-10 h-10 sm:w-8 sm:h-8 rounded-full bg-[#181920] border border-white/[0.08] hover:border-[#DFB07A]/45 hover:text-[#DFB07A] flex items-center justify-center transition-colors text-[#F4F0E8]"
                 aria-label="Email StoryNest"
                 title="Email StoryNest"
               >
@@ -173,7 +173,7 @@ export const Footer: React.FC<FooterProps> = ({ navigate }) => {
         </div>
 
         {/* Bottom Bar */}
-        <div className="pt-8 mt-8 border-t border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500 text-center sm:text-left">
+        <div className="pt-8 mt-8 border-t border-white/[0.08] flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#A39E96] text-center sm:text-left">
           <p>© {new Date().getFullYear()} StoryNest. All rights reserved. Stories that stay with you.</p>
           <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
             <a href="/about" onClick={(e) => handleSpaLinkClick(e, '/about', navigate)} className={legalClass}>About</a>

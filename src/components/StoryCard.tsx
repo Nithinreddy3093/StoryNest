@@ -51,14 +51,14 @@ export const StoryCard: React.FC<StoryCardProps> = ({ story, onSelectStory }) =>
       whileHover={{ y: -4 }}
       whileTap={{ scale: 0.98 }}
       transition={{ duration: 0.2 }}
-      className="group relative flex flex-col bg-[#0b111e]/90 border border-slate-800/80 hover:border-amber-500/40 rounded-2xl overflow-hidden shadow-lg hover:shadow-2xl hover:shadow-amber-500/5 transition-all duration-300 cursor-pointer"
+      className="group relative flex flex-col bg-[#181920] border border-white/[0.08] hover:border-[#DFB07A]/40 rounded-2xl overflow-hidden transition-colors duration-200 cursor-pointer"
       onClick={() => onSelectStory(story.id)}
     >
       {/* Cover Image Container with Authentic 3:4 Book Ratio */}
       <a
         href={storyHref}
         onClick={handleCardLinkClick}
-        className="relative aspect-[3/4] w-full overflow-hidden bg-gradient-to-br from-slate-900 to-slate-950 block"
+        className="relative aspect-[3/4] w-full overflow-hidden bg-[#101116] block"
       >
         {/* Primary Story Cover Image */}
         <img
@@ -76,7 +76,7 @@ export const StoryCard: React.FC<StoryCardProps> = ({ story, onSelectStory }) =>
         />
 
         {/* Subtle Bottom Edge Blend into Card Body */}
-        <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#0b111e] via-[#0b111e]/30 to-transparent pointer-events-none" />
+        <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#181920] via-[#181920]/30 to-transparent pointer-events-none" />
 
         {/* Status Badge if not published or visibility tag */}
         <div className="absolute top-2 left-2 flex items-center gap-1.5 z-10">
@@ -96,19 +96,19 @@ export const StoryCard: React.FC<StoryCardProps> = ({ story, onSelectStory }) =>
       {/* Story Metadata Details */}
       <div className="p-3 sm:p-4 flex flex-col flex-1 justify-between gap-2.5">
         <div className="space-y-1">
-          <h3 className="font-serif-heading text-sm sm:text-base font-semibold text-slate-100 group-hover:text-amber-300 transition-colors line-clamp-2 leading-snug">
+          <h3 className="font-serif-heading text-sm sm:text-base font-semibold text-[#F4F0E8] group-hover:text-[#DFB07A] transition-colors line-clamp-2 leading-snug">
             <a href={storyHref} onClick={handleCardLinkClick}>
               {story.title}
             </a>
           </h3>
 
           {/* Author attribution */}
-          <div className="flex items-center gap-1 text-xs text-slate-400">
+          <div className="flex items-center gap-1 text-xs text-[#A39E96]">
             <span className="shrink-0">By</span>
             <a
               href={authorHref}
               onClick={handleAuthorClick}
-              className="text-amber-400 hover:text-amber-300 hover:underline font-medium truncate text-left text-xs py-0.5"
+              className="text-[#DFB07A] hover:text-[#e8bf90] hover:underline font-medium truncate text-left text-xs py-0.5"
               title={`View ${story.author}'s Profile`}
             >
               {story.author}
@@ -116,18 +116,18 @@ export const StoryCard: React.FC<StoryCardProps> = ({ story, onSelectStory }) =>
           </div>
 
           {/* Clean unboxed genre & read-time metadata */}
-          <div className="flex items-center gap-1.5 text-xs text-slate-400 truncate pt-0.5">
+          <div className="flex items-center gap-1.5 text-xs text-[#A39E96] truncate pt-0.5">
             <span className="truncate">{story.genre}</span>
             <span aria-hidden="true">·</span>
             <span className="inline-flex items-center gap-1 shrink-0 tabular-nums">
-              <Clock className="w-3 h-3 text-slate-500" />
+              <Clock className="w-3 h-3 text-[#A39E96]/70" />
               {formatReadTime(getStoryReadMinutes(story))}
             </span>
           </div>
         </div>
 
         {/* Stats, Actions & PDF Indicator */}
-        <div className="flex items-center justify-between gap-2 text-xs text-slate-400 pt-2 border-t border-slate-800/70 tabular-nums">
+        <div className="flex items-center justify-between gap-2 text-xs text-[#A39E96] pt-2 border-t border-white/[0.08] tabular-nums">
           <div className="flex items-center gap-2.5">
             <div className="flex items-center gap-1" title={`${story.views.toLocaleString()} views`}>
               <Eye className="w-3.5 h-3.5 text-slate-400 shrink-0" />
@@ -152,8 +152,8 @@ export const StoryCard: React.FC<StoryCardProps> = ({ story, onSelectStory }) =>
           </div>
 
           <div className="flex items-center gap-1">
-            <div className="hidden sm:flex items-center gap-1 text-amber-300/90 mr-1" title="Story format">
-              <FileText className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <div className="hidden sm:flex items-center gap-1 text-[#DFB07A]/90 mr-1" title="Story format">
+              <FileText className="w-3.5 h-3.5 text-[#DFB07A] shrink-0" />
               <span className="font-semibold text-[10px] tracking-wide whitespace-nowrap">
                 {getStoryFormatLabel(story)}
               </span>
@@ -164,7 +164,7 @@ export const StoryCard: React.FC<StoryCardProps> = ({ story, onSelectStory }) =>
                 e.stopPropagation();
                 openShareModal({ story });
               }}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-amber-400 hover:bg-slate-800/80 transition-colors min-w-[32px] min-h-[32px] flex items-center justify-center cursor-pointer"
+              className="p-1.5 rounded-lg text-[#A39E96] hover:text-[#DFB07A] hover:bg-white/[0.06] transition-colors min-w-[32px] min-h-[32px] flex items-center justify-center cursor-pointer"
               aria-label="Share story link"
               title="Share Story Link"
             >
@@ -178,8 +178,8 @@ export const StoryCard: React.FC<StoryCardProps> = ({ story, onSelectStory }) =>
               }}
               className={`p-1.5 rounded-lg transition-colors min-w-[32px] min-h-[32px] flex items-center justify-center cursor-pointer ${
                 bookmarked
-                  ? 'text-amber-400 bg-amber-500/15 hover:bg-amber-500/25'
-                  : 'text-slate-400 hover:text-amber-400 hover:bg-slate-800/80'
+                  ? 'text-[#DFB07A] bg-[#DFB07A]/15 hover:bg-[#DFB07A]/25'
+                  : 'text-[#A39E96] hover:text-[#DFB07A] hover:bg-white/[0.06]'
               }`}
               aria-label={bookmarked ? 'Remove bookmark' : 'Bookmark story'}
               title={bookmarked ? 'Remove bookmark' : 'Bookmark story'}

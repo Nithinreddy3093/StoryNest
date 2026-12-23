@@ -81,18 +81,18 @@ export const ContactPage: React.FC<ContactPageProps> = ({ navigate }) => {
   ];
 
   return (
-    <div className="min-h-screen bg-[#070b14] text-slate-100 py-12 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full">
-      {/* Header (Recreated from Screenshot #6) */}
+    <div className="min-h-screen bg-[#101116] text-[#F4F0E8] py-12 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full">
+      {/* Header */}
       <div className="text-center max-w-3xl mx-auto mb-12">
-        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs font-semibold uppercase tracking-wider mb-3">
+        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#DFB07A]/10 border border-[#DFB07A]/25 text-[#DFB07A] text-xs font-semibold uppercase tracking-wider mb-3">
           <Sparkles className="w-3.5 h-3.5" /> Get in Touch
         </div>
 
-        <h1 className="font-serif-heading text-3xl sm:text-4xl lg:text-5xl font-bold text-slate-100">
-          We'd love to <span className="text-amber-400 font-normal italic">hear</span> from you.
+        <h1 className="font-serif-heading text-3xl sm:text-4xl lg:text-5xl font-bold text-[#F4F0E8]">
+          We'd love to <span className="text-[#DFB07A] font-normal italic">hear</span> from you.
         </h1>
 
-        <p className="text-xs sm:text-sm text-slate-400 mt-3 max-w-lg mx-auto leading-relaxed">
+        <p className="text-xs sm:text-sm text-[#A39E96] mt-3 max-w-lg mx-auto leading-relaxed">
           Have a question, feedback, or a story to share? Reach out to us anytime and our team will get back to you.
         </p>
       </div>
@@ -100,7 +100,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({ navigate }) => {
       {/* Main Grid: Form on Left, Contact Info on Right */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 mb-16">
         {/* Left Form Box (7 cols) */}
-        <div className="lg:col-span-7 bg-[#0b111e] border border-slate-800/90 rounded-2xl p-6 sm:p-8 shadow-xl">
+        <div className="lg:col-span-7 bg-[#181920] border border-white/[0.08] rounded-2xl p-6 sm:p-8">
           <h2 className="font-serif-heading text-xl font-bold text-slate-100 mb-1">
             Send Us a Message
           </h2>
@@ -146,10 +146,10 @@ export const ContactPage: React.FC<ContactPageProps> = ({ navigate }) => {
                       setName(e.target.value);
                       if (errors.name) setErrors((prev) => ({ ...prev, name: undefined }));
                     }}
-                    className={`w-full bg-[#070b14] border rounded-lg px-3.5 py-2.5 text-sm sm:text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-1 ${
+                    className={`w-full bg-[#101116] border rounded-lg px-3.5 py-2.5 text-sm sm:text-xs text-[#F4F0E8] placeholder-[#A39E96]/70 focus:outline-none focus:ring-1 ${
                       errors.name
                         ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-500/30'
-                        : 'border-slate-700/80 focus:border-amber-500 focus:ring-amber-500/30'
+                        : 'border-white/[0.1] focus:border-[#DFB07A] focus:ring-[#DFB07A]/25'
                     }`}
                   />
                   {errors.name && (
@@ -174,10 +174,10 @@ export const ContactPage: React.FC<ContactPageProps> = ({ navigate }) => {
                       setEmail(e.target.value);
                       if (errors.email) setErrors((prev) => ({ ...prev, email: undefined }));
                     }}
-                    className={`w-full bg-[#070b14] border rounded-lg px-3.5 py-2.5 text-sm sm:text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-1 ${
+                    className={`w-full bg-[#101116] border rounded-lg px-3.5 py-2.5 text-sm sm:text-xs text-[#F4F0E8] placeholder-[#A39E96]/70 focus:outline-none focus:ring-1 ${
                       errors.email
                         ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-500/30'
-                        : 'border-slate-700/80 focus:border-amber-500 focus:ring-amber-500/30'
+                        : 'border-white/[0.1] focus:border-[#DFB07A] focus:ring-[#DFB07A]/25'
                     }`}
                   />
                   {errors.email && (
@@ -203,10 +203,10 @@ export const ContactPage: React.FC<ContactPageProps> = ({ navigate }) => {
                     setSubject(e.target.value);
                     if (errors.subject) setErrors((prev) => ({ ...prev, subject: undefined }));
                   }}
-                  className={`w-full bg-[#070b14] border rounded-lg px-3.5 py-2.5 text-sm sm:text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-1 ${
+                  className={`w-full bg-[#101116] border rounded-lg px-3.5 py-2.5 text-sm sm:text-xs text-[#F4F0E8] placeholder-[#A39E96]/70 focus:outline-none focus:ring-1 ${
                     errors.subject
                       ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-500/30'
-                      : 'border-slate-700/80 focus:border-amber-500 focus:ring-amber-500/30'
+                      : 'border-white/[0.1] focus:border-[#DFB07A] focus:ring-[#DFB07A]/25'
                   }`}
                 />
                 {errors.subject && (
@@ -231,10 +231,10 @@ export const ContactPage: React.FC<ContactPageProps> = ({ navigate }) => {
                     setMessage(e.target.value);
                     if (errors.message) setErrors((prev) => ({ ...prev, message: undefined }));
                   }}
-                  className={`w-full bg-[#070b14] border rounded-lg p-3.5 text-sm sm:text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-1 resize-y ${
+                  className={`w-full bg-[#101116] border rounded-lg p-3.5 text-sm sm:text-xs text-[#F4F0E8] placeholder-[#A39E96]/70 focus:outline-none focus:ring-1 resize-y ${
                     errors.message
                       ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-500/30'
-                      : 'border-slate-700/80 focus:border-amber-500 focus:ring-amber-500/30'
+                      : 'border-white/[0.1] focus:border-[#DFB07A] focus:ring-[#DFB07A]/25'
                   }`}
                 />
                 {errors.message && (
@@ -247,7 +247,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({ navigate }) => {
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="w-full sm:w-auto px-6 py-2.5 min-h-[44px] rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-slate-950 font-bold text-xs transition-all duration-200 shadow-md shadow-amber-500/20 flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full sm:w-auto px-6 py-2.5 min-h-[44px] rounded-lg bg-[#DFB07A] hover:bg-[#e8bf90] disabled:opacity-60 text-[#101116] font-semibold text-xs transition-colors duration-200 flex items-center justify-center gap-2 cursor-pointer"
               >
                 {isSubmitting ? (
                   <>
@@ -266,7 +266,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({ navigate }) => {
         </div>
 
         {/* Right Info Box (5 cols) */}
-        <div className="lg:col-span-5 flex flex-col justify-between gap-6 bg-[#0b111e] border border-slate-800/90 rounded-2xl p-6 sm:p-8 shadow-xl">
+        <div className="lg:col-span-5 flex flex-col justify-between gap-6 bg-[#181920] border border-white/[0.08] rounded-2xl p-6 sm:p-8">
           <div>
             <h2 className="font-serif-heading text-xl font-bold text-slate-100 mb-1">
               Contact Information
@@ -350,7 +350,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({ navigate }) => {
             return (
               <div
                 key={idx}
-                className="rounded-xl bg-[#0b111e] border border-slate-800 overflow-hidden transition-colors"
+                className="rounded-xl bg-[#181920] border border-white/[0.08] overflow-hidden transition-colors"
               >
                 <button
                   id={`faq-button-${idx}`}

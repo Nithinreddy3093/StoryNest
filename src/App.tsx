@@ -106,16 +106,16 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
 
   if (!currentUser) {
     return (
-      <div className="min-h-[70vh] flex items-center justify-center p-6 bg-[#070b14]">
-        <div className="max-w-md w-full bg-[#0b111e] border border-slate-800/80 rounded-2xl p-8 text-center space-y-5 shadow-2xl shadow-black/40">
-          <div className="w-14 h-14 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400 mx-auto">
+      <div className="min-h-[70vh] flex items-center justify-center p-6 bg-[#101116]">
+        <div className="max-w-md w-full bg-[#181920] border border-white/[0.08] rounded-2xl p-8 text-center space-y-5">
+          <div className="w-14 h-14 rounded-2xl bg-[#DFB07A]/10 border border-[#DFB07A]/25 flex items-center justify-center text-[#DFB07A] mx-auto">
             <Lock className="w-7 h-7" />
           </div>
           <div>
-            <h2 className="text-xl font-bold font-serif-heading text-slate-100 mb-1.5">
+            <h2 className="text-xl font-bold font-serif-heading text-[#F4F0E8] mb-1.5">
               Authentication Required
             </h2>
-            <p className="text-xs text-slate-400 leading-relaxed">
+            <p className="text-xs text-[#A39E96] leading-relaxed">
               {fallbackMessage || 'You need to be signed in to access this section of StoryNest.'}
             </p>
           </div>
@@ -126,7 +126,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
                 setAuthModalMode('login');
                 setShowAuthModal(true);
               }}
-              className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-md shadow-amber-500/20"
+              className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[#DFB07A] hover:bg-[#e8bf90] text-[#101116] font-semibold text-xs flex items-center justify-center gap-2 transition-colors"
             >
               <LogIn className="w-4 h-4" />
               Sign In to Continue
@@ -146,8 +146,8 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
 
   if (requiredRole === 'admin' && currentUser.role !== 'admin') {
     return (
-      <div className="min-h-[70vh] flex items-center justify-center p-6 bg-[#070b14]">
-        <div className="max-w-md w-full bg-[#0b111e] border border-rose-500/30 rounded-2xl p-8 text-center space-y-5 shadow-2xl">
+      <div className="min-h-[70vh] flex items-center justify-center p-6 bg-[#101116]">
+        <div className="max-w-md w-full bg-[#181920] border border-rose-500/30 rounded-2xl p-8 text-center space-y-5">
           <div className="w-14 h-14 rounded-2xl bg-rose-500/10 border border-rose-500/30 flex items-center justify-center text-rose-400 mx-auto">
             <ShieldAlert className="w-7 h-7" />
           </div>
@@ -532,7 +532,7 @@ const AppContent: React.FC = () => {
     currentRoute.startsWith('read:') || currentRoute.startsWith('pdf-reader:');
 
   return (
-    <div className="relative min-h-screen bg-[#070b14] text-slate-100 flex flex-col font-sans-ui selection:bg-amber-500/30 selection:text-amber-200">
+    <div className="relative min-h-screen bg-[#101116] text-[#F4F0E8] flex flex-col font-sans-ui selection:bg-[#DFB07A]/30 selection:text-[#F4F0E8]">
       <AppBackground isReadingPage={isReadingPage} />
 
       {!isReadingPage && (
